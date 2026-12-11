@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>글로 만드는 내 이모티콘</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top">
+  <div>
+    <h1>글로 만드는 내 이모티콘</h1>
+    <p class="sub">그림을 못 그려도 괜찮아요. 글 몇 줄 → 내 캐릭터 → 표정 3종 → 움직이는 이모티콘</p>
+  </div>
+  <span id="mode" class="mode" title="지금 이미지 생성 방식">모드 확인 중…</span>
+</header>
+
+<aside class="notice" role="note">
+  <strong>사용 전 확인</strong>
+  <ul>
+    <li>본인이 직접 쓴 설명만 넣어 주세요.</li>
+    <li>실존 인물의 얼굴·이름, 다른 회사 캐릭터는 넣지 마세요.</li>
+    <li>만 18세 이상만 쓸 수 있어요.</li>
+    <li>만든 그림은 모두 <b>AI 생성</b> 결과물이며, 내려받는 파일에 «AI 생성» 표시가 들어갑니다.</li>
+  </ul>
+  <label class="agree"><input type="checkbox" id="agree"> 위 내용을 확인했고 만 18세 이상입니다</label>
+</aside>
+
+<main>
+  <!-- ① 캐릭터 시안 -->
+  <section class="step" id="step1">
+    <h2><span class="num">1</span> 캐릭터 시안</h2>
+    <div class="grid2">
+      <div>
+        <label for="taste">어떤 캐릭터면 좋겠어요? (취향)</label>
+        <textarea id="taste" rows="3" maxlength="300" placeholder="예: 하늘색 통통한 고양이, 머리에 새싹, 순한 눈"></textarea>
+        <label for="situation">어디서 쓸 거예요? (상황·말투, 선택)</label>
+        <input id="situation" maxlength="200" placeholder="예: 친구 단톡방에서 리액션용, 귀엽고 살짝 엉뚱하게">
+        <div class="examples">예시:
+          <button type="button" class="ex" data-t="분홍색 고양이, 리본, 동글동글" data-s="친구랑 카톡할 때 리액션">분홍 고양이</button>
+          <button type="button" class="ex" data-t="노란 병아리, 작고 통통함" data-s="가족 단톡방 인사용">노란 병아리</button>
+          <button type="button" class="ex" data-t="민트색 곰, 모자 씀, 순한 눈" data-s="회사 동료에게 쓰는 무난한 이모티콘">민트 곰</button>
+        </div>
+        <button id="btnBase" class="primary">캐릭터 만들기</button>
+      </div>
+      <div>
+        <div class="stage checker" id="baseStage"><span class="ph">여기에 기준 캐릭터가 나와요</span></div>
+        <div class="row" id="reviseRow" hidden>
+          <input id="revision" maxlength="120" placeholder="한 줄로 고치기 — 예: 눈을 더 크게">
+          <button id="btnRevise">고쳐서 다시 뽑기</button>
+        </div>
+        <p class="hint" id="baseNote"></p>
+      </div>
+    </div>
+  </section>
+
+  <!-- ② 감정·포즈 3종 -->
+  <section class="step" id="step2" aria-disabled="true">
+    <h2><span class="num">2</span> 같은 캐릭터로 표정·포즈 3종</h2>
+    <p class="hint">기준 캐릭터를 참조로 넣고 «캐릭터는 그대로, 표정·포즈만 바꿔»라고 요청해요. 3개를 골라 주세요.</p>
+    <div id="emotions" class="chips"></div>
+    <button id="btnPoses" class="primary">3종 만들기</button>
+    <div id="poses" class="poses"></div>
+  </section>
+
+  <!-- ③ 움직이는 이모티콘 -->
+  <section class="step" id="step3" aria-disabled="true">
+    <h2><span class="num">3</span> 움직이는 이모티콘 (GIF)</h2>
+    <p class="hint">위 3장 중 <b>2장</b>을 눌러 고르세요. 두 장을 번갈아 보여 주며 통통 튀고 살짝 기울여요.</p>
+    <div class="opts">
+      <label><input type="checkbox" id="optBounce" checked> 통통 튀기</label>
+      <label><input type="checkbox" id="optTilt" checked> 살짝 기울이기</label>
+      <label>속도 <select id="optSpeed"><option value="90">느리게</option><option value="70" selected>보통</option><option value="50">빠르게</option></select></label>
+      <label><input type="checkbox" id="optBadge" checked> 그림에 «AI 생성» 배지</label>
+    </div>
+    <button id="btnGif" class="primary">GIF 만들기</button>
+    <div class="gifout">
+      <div class="stage small checker" id="gifStage"><span class="ph">GIF 미리보기</span></div>
+      <p class="hint" id="gifInfo"></p>
+    </div>
+  </section>
+
+  <!-- ④ 내려받기 -->
+  <section class="step" id="step4" aria-disabled="true">
+    <h2><span class="num">4</span> 내려받기</h2>
+    <div id="downloads" class="downloads"></div>
+    <p class="hint">메신저에서는 내려받은 PNG·GIF 를 <b>사진(앨범)으로 보내기</b>로 쓰세요.
+      (카카오 이모티콘 스튜디오는 현재 생성형 AI 이모티콘 제안을 제한하므로, 판매용 제출이 아니라 개인 대화용입니다.)</p>
+  </section>
+</main>
+
+<div id="busy" class="busy" hidden><div class="spinner"></div><p id="busyText">만드는 중…</p></div>
+<div id="toast" class="toast" hidden></div>
+<footer>AI 해커톤 예선 데모 · 결과물은 AI 생성 이미지입니다</footer>
+<script type="module" src="app.js"></script>
+</body>
+</html>

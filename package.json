@@ -1,0 +1,12 @@
+{
+  "name": "text-to-emoticon",
+  "version": "0.1.0",
+  "private": true,
+  "description": "글 몇 줄로 나만의 이모티콘 캐릭터·표정 3종·움직이는 GIF 만들기 (해커톤 예선 데모)",
+  "scripts": {
+    "start": "node server.js",
+    "check": "node tools/check-assets.js out"
+  },
+  "engines": { "node": ">=18" },
+  "license": "UNLICENSED"
+}
