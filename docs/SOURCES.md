@@ -49,6 +49,26 @@
 - GPT Image 사용 전 **API 조직 인증**(developer console)이 필요할 수 있음 → 사람이 할 일
 - 가격(1M 토큰당): 이미지 입력 $8.00 / 이미지 출력 $30.00 / 텍스트 입력 $5.00. 무료 등급 표시는 가격표에 없음. 장당 비용은 가이드의 계산기로 확인 필요(이번에는 계산하지 않음).
 
+## 2-1. 그림 레퍼런스(입력 이미지) 재확인 — 2026-12-11
+
+«그림으로 알려 주기» 기능을 넣으면서 두 API 의 **이미지 입력 방식**을 공식 문서에서 다시 열어 확인했다 (browser-atlas, 디버그 포트 9230).
+
+| 항목 | Gemini (`gemini-nano-banana-3`, Interactions API) | OpenAI (`/v1/images/edits`, JSON) |
+|---|---|---|
+| 확인한 문서 | https://aistudio.google.com/docs/image-generation («Image editing (text-and-image-to-image)», «Use up to 14 reference images», «Limitations») + https://aistudio.google.com/docs/image-understanding («Passing inline image data», «Supported image formats») | https://developers.openai.com/api/reference/resources/images/methods/edit (Body Parameters) + https://developers.openai.com/api/docs/guides/image-generation (한국어판으로 열림, «이미지 편집하기», «Generate SVG output») |
+| 필드 | `input` 배열에 `{ "type":"image", "data": base64, "mime_type":"image/png" }` 를 텍스트 `{ "type":"text", ... }` 와 함께 | `images: [{ image_url }]` — 각 원소는 `image_url`(HTTPS URL 또는 base64 data URL) 또는 `file_id` **중 정확히 하나** |
+| 형식 | PNG · JPEG · WEBP · HEIC · HEIF | PNG · JPEG · WebP («Edits require raster input. Upload a PNG, JPEG, or WebP image») |
+| 장수 | 최대 14장, 그중 캐릭터 일관성용 최대 4장 (Nano Banana 3 / 2.1 / 3.1 Flash Image) | `minItems 1`, `maxItems 16` («For GPT image models, you can provide up to 16 images») |
+| 크기 | 인라인 데이터 포함 **요청 전체 20MB** 이하 (넘으면 File API) | 이번 문서에서 JSON 입력 이미지의 바이트 상한 문구는 못 찾음 (마스크·markup 은 50MB, markup 대상 첫 이미지는 16,777,216 픽셀 이하) |
+| 투명 배경 | `background:"transparent"` 는 PNG 출력만 (JPEG 와 함께 쓰면 400) — 기존과 같음 | `background:"transparent"` + `output_format` png/webp — 기존과 같음 |
+
+→ 코드 반영 (`lib/providers.js`, `lib/prompts.js`):
+- 레퍼런스는 브라우저에서 정사각형 PNG(최대 1024px)로 바꿔 보내고, 서버는 **디코드 후 2MB** 를 넘으면 400. 두 API 한도보다 훨씬 작다.
+- Gemini: `createBase` 에서 `[image(레퍼런스), text(프롬프트)]` 로 1장만 넣는다.
+- OpenAI: 레퍼런스가 있으면 `generations` 대신 `edits` 에 `images:[{ image_url: "data:image/png;base64,..." }]` 1장.
+- 프롬프트에 «이 그림의 형태·구도·색을 따라 깔끔한 선의 이모티콘 캐릭터로 다시 그려라, 레퍼런스의 종이·배경은 무시, 글자 넣지 마라» 를 더했다. Gemini 투명 배경 팁에 따라 «white background» 같은 배경 지시는 쓰지 않았다.
+- **키가 없어 실제 호출로는 확인하지 못했다.**
+
 ## 3. 무료로 쓸 수 있는 대안 비교
 
 | 후보 | 키 없이? | 무료 | 투명 배경 | 참조 이미지(같은 캐릭터) | 출처 |
@@ -69,7 +89,7 @@ Cloudflare 이미지 모델 단가(같은 페이지): `flux-1-schnell` 512×512 
 |---|---|---|---|---|
 | gifenc (Matt DesLauriers) | 1.0.3 | `public/vendor/gifenc.esm.js`, 원문 `public/vendor/gifenc.LICENSE.md` | **MIT** | https://github.com/mattdesl/gifenc , 파일은 https://unpkg.com/gifenc@1.0.3/dist/gifenc.esm.js |
 
-그 밖의 의존성은 없다 (Node 내장 `http`, `fs`, `zlib`, `fetch` 만 사용).
+그 밖의 의존성은 없다 (Node 내장 `http`, `fs`, `zlib`, `fetch` 만 사용). 그림판·파일 줄이기는 브라우저 Canvas/Pointer Events 만 쓰고, 이번에 더한 외부 라이브러리는 없다.
 
 ## 5. 제도 관련 (사용자 제공 근거, 이번에 원문 재확인은 하지 않음)
 

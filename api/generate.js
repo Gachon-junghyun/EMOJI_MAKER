@@ -1,6 +1,7 @@
 // 서버 함수 하나: /api/generate
 //   GET  → 지금 모드(데모/실제 AI) 알려 주기
 //   POST → { action: "base" | "revise" | "pose", ... } → { mode, images: [{ id, label, dataUrl }], note? }
+//          base 는 reference(선택): 사용자가 그린/올린 그림 PNG data URL (디코드 후 2MB 이하, 넘으면 400)
 // 로컬은 server.js 가, 배포 시에는 Vercel 같은 곳이 이 파일을 (req, res) 함수로 그대로 부른다.
 'use strict';
 const { getProvider } = require('../lib/providers');
@@ -8,6 +9,7 @@ const { EMOTIONS } = require('../lib/prompts');
 
 const MAX_BODY = 12 * 1024 * 1024;
 const MAX_TASTE = 300, MAX_SITUATION = 200, MAX_REVISION = 120;
+const MAX_REFERENCE = 2 * 1024 * 1024; // 그림 레퍼런스 상한 (브라우저에서 최대 1024px PNG 로 줄여 보낸다)
 
 // 실제 AI 모드 비용 보호: IP 당 시간당 호출 수 제한 (메모리 기반, 서버리스에서는 인스턴스별 근사치)
 const LIMIT_PER_HOUR = Number(process.env.RATE_LIMIT_PER_HOUR || 40);
@@ -48,6 +50,17 @@ function pngFromDataUrl(s) {
   if (buf.length > 8 * 1024 * 1024) throw Object.assign(new Error('기준 그림이 너무 큽니다'), { status: 413 });
   return buf;
 }
+/** 그림 레퍼런스: PNG data URL 만 받는다 (브라우저가 PNG·JPG 를 정사각형 PNG 로 바꿔 보냄). 없으면 null. */
+function referenceFromDataUrl(s) {
+  if (s == null || s === '') return null;
+  const m = /^data:image\/png;base64,([A-Za-z0-9+/=]+)$/.exec(String(s));
+  if (!m) throw Object.assign(new Error('그림 레퍼런스는 PNG 여야 합니다'), { status: 400 });
+  if (m[1].length * 3 / 4 > MAX_REFERENCE + 3) throw Object.assign(new Error('그림 레퍼런스가 너무 큽니다 (2MB 이하)'), { status: 400 });
+  const buf = Buffer.from(m[1], 'base64');
+  if (buf.length > MAX_REFERENCE) throw Object.assign(new Error('그림 레퍼런스가 너무 큽니다 (2MB 이하)'), { status: 400 });
+  if (buf.length < 8 || buf.readUInt32BE(0) !== 0x89504e47) throw Object.assign(new Error('그림 레퍼런스를 읽을 수 없습니다'), { status: 400 });
+  return { png: buf };
+}
 const toDataUrl = (png) => `data:image/png;base64,${png.toString('base64')}`;
 const clean = (s, max) => String(s || '').replace(/[\u0000-\u001f]/g, ' ').trim().slice(0, max);
 
@@ -67,10 +80,12 @@ module.exports = async function handler(req, res) {
 
     if (action === 'base') {
       const taste = clean(body.taste, MAX_TASTE), situation = clean(body.situation, MAX_SITUATION);
-      if (taste.length < 2) return send(res, 400, { error: '캐릭터 취향을 한 줄 이상 적어 주세요' });
+      const reference = referenceFromDataUrl(body.reference);
+      // 그림을 넣었으면 글은 비어 있어도 된다
+      if (taste.length < 2 && !reference) return send(res, 400, { error: '캐릭터 취향을 한 줄 이상 적거나 그림을 넣어 주세요' });
       if (!mode.demo && !allow(ip, 1)) return send(res, 429, { error: '잠시 후 다시 시도해 주세요 (시간당 호출 한도)' });
-      const r = await provider.createBase({ taste, situation });
-      return send(res, 200, { mode, images: [{ id: 'base', label: '기준 캐릭터', dataUrl: toDataUrl(r.png) }], note: r.note });
+      const r = await provider.createBase({ taste, situation, reference });
+      return send(res, 200, { mode, images: [{ id: 'base', label: '기준 캐릭터', dataUrl: toDataUrl(r.png) }], note: r.note, reference: r.reference });
     }
 
     if (action === 'revise') {

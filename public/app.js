@@ -1,4 +1,5 @@
 import { makeGif, labeledPng } from './motion.js';
+import { setupRefPad } from './refpad.js';
 
 const $ = (s) => document.querySelector(s);
 const SAVE = new URLSearchParams(location.search).has('save'); // 로컬 검증용: node server.js --save 와 함께
@@ -60,6 +61,9 @@ async function init() {
 }
 
 // ---------- ① ----------
+// «그림으로 알려 주기»: 그림판 또는 올린 파일 중 마지막에 고른 하나 (선택 사항)
+const refpad = setupRefPad({ toast });
+
 document.querySelectorAll('.ex').forEach((b) => b.addEventListener('click', () => {
   $('#taste').value = b.dataset.t; $('#situation').value = b.dataset.s;
 }));
@@ -69,17 +73,24 @@ function setBase(dataUrl, note) {
   showImg($('#baseStage'), dataUrl, '기준 캐릭터');
   $('#reviseRow').hidden = false;
   $('#baseNote').textContent = note || '마음에 들면 아래 2단계로, 아니면 한 줄로 고쳐 다시 뽑아 보세요.';
+  $('#baseNote').classList.toggle('refnote', /^데모 모드(에서 반영|:)/.test(note || ''));
   enable('#step2', true);
 }
 
 $('#btnBase').addEventListener('click', async () => {
   if (!needAgree()) return;
   const taste = $('#taste').value.trim();
-  if (taste.length < 2) return toast('캐릭터 취향을 한 줄 이상 적어 주세요.');
-  busy(true, '캐릭터를 그리는 중…');
+  const ref = refpad.get();
+  if (taste.length < 2 && !ref) return toast('캐릭터 취향을 한 줄 이상 적거나, 그림으로 알려 주세요.');
+  busy(true, ref ? '그림을 따라 캐릭터를 다듬는 중…' : '캐릭터를 그리는 중…');
   try {
-    const j = await api({ action: 'base', taste, situation: $('#situation').value.trim() });
+    const j = await api({ action: 'base', taste, situation: $('#situation').value.trim(), reference: ref ? ref.dataUrl : undefined });
     setBase(j.images[0].dataUrl, j.note);
+    state.refInfo = j.reference || null;
+    if (SAVE) {
+      if (ref) saveForCheck('t_reference.png', await (await fetch(ref.dataUrl)).blob());
+      saveForCheck('base.png', await (await fetch(j.images[0].dataUrl)).blob());
+    }
     resetAfterBase();
   } catch (e) { toast(e.message); } finally { busy(false); }
 });
@@ -183,8 +194,11 @@ async function renderDownloads() {
   const box = $('#downloads'); box.innerHTML = '';
   const badge = $('#optBadge').checked;
   const ok = state.poses.filter((p) => p.dataUrl);
+  // ②·③ 에서 연달아 부르면 두 번의 실행이 섞여 링크가 겹친다 → 마지막 실행만 남긴다
+  const run = (renderDownloads.run = (renderDownloads.run || 0) + 1);
   for (const [n, p] of ok.entries()) {
     const blob = await labeledPng(p.dataUrl, badge);
+    if (run !== renderDownloads.run) return;
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob); a.download = `내이모티콘_${n + 1}_${p.label}_AI생성.png`;
     a.textContent = `⬇ ${p.label} PNG`;
