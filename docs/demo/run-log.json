@@ -1,0 +1,420 @@
+{
+  "url": "https://emoji-maker-blond.vercel.app/",
+  "startedAt": "2026-12-12T15:39:25.421Z",
+  "steps": [
+    {
+      "t": 2.04,
+      "name": "00 시작 화면",
+      "modeLabel": "(없음 = 실제 AI)",
+      "findBtn": "번호로 찾기",
+      "storedCards": 0
+    },
+    {
+      "t": 7.14,
+      "name": "01 종류"
+    },
+    {
+      "t": 9.72,
+      "name": "02 색"
+    },
+    {
+      "t": 12.43,
+      "name": "03 그림체"
+    },
+    {
+      "t": 15.13,
+      "name": "03.5 그림체 자세히"
+    },
+    {
+      "t": 18.12,
+      "name": "04 성격"
+    },
+    {
+      "t": 20.79,
+      "name": "05 쓰는 곳"
+    },
+    {
+      "t": 23.66,
+      "name": "06 꾸미기"
+    },
+    {
+      "t": 29.24,
+      "name": "07 그림으로 알려 주기"
+    },
+    {
+      "t": 43.99,
+      "name": "08 캐릭터 시안",
+      "status": 200,
+      "ms": 12129
+    },
+    {
+      "t": 49.66,
+      "name": "09 표정 고르기",
+      "recommended": [
+        "joy",
+        "surprise",
+        "angry"
+      ]
+    },
+    {
+      "t": 66.99,
+      "name": "10 글자 넣기",
+      "status": 200,
+      "ms": 12438,
+      "captions": [
+        "헐!",
+        "개좋아!",
+        "킹받네"
+      ]
+    },
+    {
+      "t": 72.72,
+      "name": "11 움직임"
+    },
+    {
+      "t": 79.71,
+      "name": "12 완성",
+      "id": "HKU-9MB"
+    },
+    {
+      "t": 85.67,
+      "name": "12b 한 번에 저장",
+      "zip": "나만의_이모티콘_HKU-9MB_AI생성.zip",
+      "bytes": 591400,
+      "files": 4,
+      "png": 3,
+      "gif": 1,
+      "crcBad": null,
+      "assets": "결과: 모두 통과"
+    },
+    {
+      "t": 90.54,
+      "name": "B0 새 컨텍스트 시작 화면",
+      "storedCards": 0
+    },
+    {
+      "t": 101.38,
+      "name": "B1 어디부터 고칠까요",
+      "menu": [
+        "이어서 하기 · 완성 화면부터",
+        "종류 · 이 단계부터 다시 만들어요",
+        "색 · 이 단계부터 다시 만들어요",
+        "그림체 · 이 단계부터 다시 만들어요",
+        "그림체 자세히 · 이 단계부터 다시 만들어요",
+        "성격 · 이 단계부터 다시 만들어요",
+        "쓰는 곳 · 이 단계부터 다시 만들어요",
+        "꾸미기 · 이 단계부터 다시 만들어요",
+        "그림으로 알려 주기 · 이 단계부터 다시 만들어요",
+        "캐릭터 시안 · 이 단계부터 다시 만들어요",
+        "표정 · 이 단계부터 다시 만들어요",
+        "글자 · 다시 만들지 않고 바로 고쳐요",
+        "움직임 · 다시 만들지 않고 바로 고쳐요",
+        "완성 화면"
+      ]
+    },
+    {
+      "t": 104.97,
+      "name": "B2 완성 화면 (다른 컨텍스트)",
+      "id": "HKU-9MB",
+      "gif": "360x360",
+      "pngs": 3,
+      "generatePosts": 0
+    }
+  ],
+  "aiWaits": [
+    {
+      "what": "base",
+      "from": 30.49,
+      "to": 43.99,
+      "sec": 13.5,
+      "status": 200
+    },
+    {
+      "what": "pose x3",
+      "from": 52.69,
+      "to": 66.99,
+      "sec": 14.3,
+      "status": 200
+    }
+  ],
+  "responses": [],
+  "result": "success",
+  "emoticonId": "HKU-9MB",
+  "zip": {
+    "zipName": "나만의_이모티콘_HKU-9MB_AI생성.zip",
+    "bytes": 591400,
+    "bad": null,
+    "files": [
+      {
+        "name": "나만의_이모티콘_움직이는_AI생성.gif",
+        "bytes": 158379,
+        "format": "GIF",
+        "size": [
+          360,
+          360
+        ],
+        "mode": "P",
+        "frames": 16
+      },
+      {
+        "name": "나만의_이모티콘_1_놀람_AI생성.png",
+        "bytes": 141558,
+        "format": "PNG",
+        "size": [
+          512,
+          512
+        ],
+        "mode": "RGBA",
+        "frames": 1
+      },
+      {
+        "name": "나만의_이모티콘_2_기쁨_AI생성.png",
+        "bytes": 146555,
+        "format": "PNG",
+        "size": [
+          512,
+          512
+        ],
+        "mode": "RGBA",
+        "frames": 1
+      },
+      {
+        "name": "나만의_이모티콘_3_화남_AI생성.png",
+        "bytes": 144222,
+        "format": "PNG",
+        "size": [
+          512,
+          512
+        ],
+        "mode": "RGBA",
+        "frames": 1
+      }
+    ],
+    "assetsOk": true,
+    "assetsSummary": "결과: 모두 통과",
+    "assetsFails": []
+  },
+  "apiA": [
+    {
+      "url": "/api/project",
+      "method": "GET",
+      "action": "",
+      "status": 200,
+      "ms": 231
+    },
+    {
+      "url": "/api/generate",
+      "method": "GET",
+      "action": "",
+      "status": 200,
+      "ms": 244
+    },
+    {
+      "url": "/api/project",
+      "method": "POST",
+      "action": "",
+      "status": 201,
+      "ms": 689
+    },
+    {
+      "url": "/api/project?id=HKU-9MB",
+      "method": "PUT",
+      "action": "",
+      "status": 200,
+      "ms": 757
+    },
+    {
+      "url": "/api/project?id=HKU-9MB",
+      "method": "PUT",
+      "action": "",
+      "status": 200,
+      "ms": 743
+    },
+    {
+      "url": "/api/project?id=HKU-9MB",
+      "method": "PUT",
+      "action": "",
+      "status": 200,
+      "ms": 756
+    },
+    {
+      "url": "/api/project?id=HKU-9MB",
+      "method": "PUT",
+      "action": "",
+      "status": 200,
+      "ms": 731
+    },
+    {
+      "url": "/api/project?id=HKU-9MB",
+      "method": "PUT",
+      "action": "",
+      "status": 200,
+      "ms": 761
+    },
+    {
+      "url": "/api/project?id=HKU-9MB",
+      "method": "PUT",
+      "action": "",
+      "status": 200,
+      "ms": 728
+    },
+    {
+      "url": "/api/project?id=HKU-9MB",
+      "method": "PUT",
+      "action": "",
+      "status": 200,
+      "ms": 761
+    },
+    {
+      "url": "/api/generate",
+      "method": "POST",
+      "action": "base",
+      "status": 200,
+      "ms": 12129
+    },
+    {
+      "url": "/api/project?id=HKU-9MB",
+      "method": "PUT",
+      "action": "",
+      "status": 200,
+      "ms": 1425
+    },
+    {
+      "url": "/api/project?id=HKU-9MB",
+      "method": "PUT",
+      "action": "",
+      "status": 200,
+      "ms": 743
+    },
+    {
+      "url": "/api/project?id=HKU-9MB",
+      "method": "PUT",
+      "action": "",
+      "status": 200,
+      "ms": 758
+    },
+    {
+      "url": "/api/generate",
+      "method": "POST",
+      "action": "pose",
+      "status": 200,
+      "ms": 12438
+    },
+    {
+      "url": "/api/project?id=HKU-9MB",
+      "method": "PUT",
+      "action": "",
+      "status": 200,
+      "ms": 1232
+    },
+    {
+      "url": "/api/project?id=HKU-9MB",
+      "method": "PUT",
+      "action": "",
+      "status": 200,
+      "ms": 1160
+    },
+    {
+      "url": "/api/project?id=HKU-9MB",
+      "method": "PUT",
+      "action": "",
+      "status": 200,
+      "ms": 1335
+    },
+    {
+      "url": "/api/project?id=HKU-9MB",
+      "method": "PUT",
+      "action": "",
+      "status": 200,
+      "ms": 759
+    },
+    {
+      "url": "/api/project?id=HKU-9MB",
+      "method": "PUT",
+      "action": "",
+      "status": 200,
+      "ms": 769
+    },
+    {
+      "url": "/api/project?id=HKU-9MB",
+      "method": "PUT",
+      "action": "",
+      "status": 200,
+      "ms": 787
+    }
+  ],
+  "otherContext": {
+    "id": "HKU-9MB",
+    "gif": "360x360",
+    "pngs": 3,
+    "generatePosts": 0
+  },
+  "apiB": [
+    {
+      "url": "/api/project",
+      "method": "GET",
+      "action": "",
+      "status": 200,
+      "ms": 311
+    },
+    {
+      "url": "/api/generate",
+      "method": "GET",
+      "action": "",
+      "status": 200,
+      "ms": 235
+    },
+    {
+      "url": "/api/project?id=HKU-9MB",
+      "method": "GET",
+      "action": "",
+      "status": 200,
+      "ms": 643
+    },
+    {
+      "url": "/api/project?id=HKU-9MB&img=base",
+      "method": "GET",
+      "action": "",
+      "status": 200,
+      "ms": 887
+    },
+    {
+      "url": "/api/project?id=HKU-9MB&img=pose0",
+      "method": "GET",
+      "action": "",
+      "status": 200,
+      "ms": 727
+    },
+    {
+      "url": "/api/project?id=HKU-9MB&img=pose1",
+      "method": "GET",
+      "action": "",
+      "status": 200,
+      "ms": 1307
+    },
+    {
+      "url": "/api/project?id=HKU-9MB&img=pose2",
+      "method": "GET",
+      "action": "",
+      "status": 200,
+      "ms": 1209
+    },
+    {
+      "url": "/api/project?id=HKU-9MB",
+      "method": "PUT",
+      "action": "",
+      "status": 200,
+      "ms": 761
+    }
+  ],
+  "endedAt": "2026-12-12T15:41:15.754Z",
+  "totalSec": 110.33,
+  "imagesSpentTotal": 4,
+  "raw": {
+    "file": "docs/demo/raw-run.mp4",
+    "sec": 111.5,
+    "frames": 2415,
+    "firstFrameTs": 1797089966.206119,
+    "t0": 1797089965.421
+  }
+}

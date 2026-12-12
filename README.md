@@ -63,6 +63,14 @@
 - npm 설치 없음 — REST API 를 `fetch` 로 부른다(`lib/kv.js`, 명령은 `/pipeline` 하나로).
 - 로컬에서 저장소까지 시험: `node tools/fake-upstash.js` (메모리에만 두는 가짜) + `KV_REST_API_URL=http://127.0.0.1:8079 KV_REST_API_TOKEN=test-token node server.js`. 자세한 것 → [docs/HUMAN_TODO.md](docs/HUMAN_TODO.md) 6.
 
+## 최종 제출 전 배포 주소 전체 시연 (2026-12-13)
+
+배포 주소(실제 AI · 저장소 켜짐)에서 **쿠키·저장소가 빈 새 브라우저 컨텍스트**(폰 390×844, 배율 2, 터치)로 0→12 한 번: 고양이·분홍·얇은 선 말랑이·엉뚱·친구 단톡·리본 → 시안(실제 AI 13.5초) → 추천 표정 3개(놀람·기쁨·화남, 14.3초) → 추천 글자 «헐!·개좋아!·킹받네» → 까딱까딱 → 완성 → «한 번에 저장» zip(GIF 1 + PNG 3, CRC·Pillow 열기·`check-assets` 통과) → 번호 `HKU-9MB`. 이어 **두 번째 빈 컨텍스트**에서 «번호로 찾기» → «이어서 하기» → 같은 완성 화면(GIF·PNG 3장, `/api/generate` 0번). 전체 110초, 이미지 생성 4장, 모든 `/api` 응답 200/201.
+
+- 단계 캡처 [docs/demo/steps/](docs/demo/steps/) · 기록 [docs/demo/run-log.json](docs/demo/run-log.json) · 편집 구간 [docs/demo/demo-2min-plan.txt](docs/demo/demo-2min-plan.txt)
+- 영상(git 제외): `docs/demo/raw-run.mp4`(원속도, CDP screencast) · `docs/demo/demo-2min.mp4`(1080×1920, 약 2분 6초, AI 대기만 5배속)
+- 다시 만들기: `node tools/demo-run.js`(실제 AI 비용 — 누적 장수 `out/demo-budget.json`, 상한 `--max-images=6`, 로컬 리허설 `--rehearsal --url=http://localhost:3000/`) → `node tools/make-demo-video.js`
+
 ## 사용자 시험 뒤 고친 것 (2026-12-12 밤)
 
 | 글자와 안 맞는 표정 | 이전 버전 비교 | 한 번에 저장 · 카톡으로 보내기 | 꾸밈 «없음» 뒤 다음 | 글자를 아래로 옮겨도 캐릭터가 다 보임 |
