@@ -1,9 +1,12 @@
-// 그림 레퍼런스 기능 끝까지 돌려 보기 (로컬 검증 전용, 외부 의존성 없음).
+// 설문형 단계 화면 0→10 을 끝까지 실제로 눌러 보는 시험 (로컬 검증 전용, 외부 의존성 없음).
 //   준비: node server.js --save  (다른 창)  +  디버그 포트로 띄운 Chrome (기본 9230)
-//   실행: node tools/e2e-reference.js [draw|upload|all] [--phone] [--port=9230]
-// 하는 일: 새 탭 → ?save=1 → 동의 체크 → (draw) 그림판에 마우스/터치로 그리기 · (upload) 브라우저에서 만든 JPG 올리기
-//          → ① 캐릭터 만들기 → ② 3종 → ③ GIF → ④ 내려받기 링크 → out/<케이스>/ 로 결과 이동
-//          → 레퍼런스 주된 색 vs 결과 캐릭터 몸 색(픽셀) 비교 · 캡처 저장
+//   실행: node tools/e2e-reference.js [draw|upload|skip|all] [--phone] [--port=9230] [--shots]
+//     draw   : 1~5 답 → 6 «직접 그리기»(마우스/터치로 그림판) → 7 → 8 → 9(카드 하나 다시 뽑기) → GIF → 10
+//     upload : 6 «그림 올리기»(브라우저에서 만든 JPG)
+//     skip   : 1 «직접 쓰기» + 2 «직접 고르기» 색 + 6 «건너뛰기» + 7 «한 줄로 고치기» + 뒤로 가기 두 번
+//   --shots : 단계마다 화면 캡처를 docs/screens/<경우>-<phone|desktop>-<단계>.png 로 저장
+// 단계마다 화면 검사: 가로 넘침, 화면 밖으로 잘린 요소, 글자 넘침, 44px 보다 작은 버튼 → 있으면 실패.
+// 누르기는 element.click() 이 아니라 마우스(데스크톱)·터치(폰) 입력을 좌표로 보낸다.
 'use strict';
 const fs = require('fs');
 const path = require('path');
@@ -13,11 +16,21 @@ const { analyzeReference } = require('../lib/demo-draw');
 const args = process.argv.slice(2);
 const which = args.find((a) => !a.startsWith('--')) || 'all';
 const PHONE = args.includes('--phone');
+const SHOTS = args.includes('--shots');
 const PORT = Number((args.find((a) => a.startsWith('--port=')) || '--port=9230').split('=')[1]);
 const APP = 'http://localhost:3000/?save=1';
 const ROOT = path.join(__dirname, '..');
 const OUT = path.join(ROOT, 'out');
+const SHOT_DIR = path.join(ROOT, 'docs', 'screens');
+const DEV = PHONE ? 'phone' : 'desktop';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+// 경우별 설문 답
+const CASES = {
+  draw: { species: 'bunny', color: 'pink', persona: 'cute', use: 'friends', acc: ['ribbon', 'glasses'], ref: 'draw' },
+  upload: { species: 'puppy', color: 'mint', persona: 'quirky', use: 'family', acc: [], ref: 'upload' },
+  skip: { speciesText: '펭귄', colorHex: '#5aa7c9', persona: 'chic', use: 'work', acc: ['hat', 'leaf'], ref: 'skip', revise: '눈을 더 크게' },
+};
 
 async function cdp() {
   const r = await fetch(`http://127.0.0.1:${PORT}/json/new?about:blank`, { method: 'PUT' });
@@ -34,7 +47,39 @@ async function cdp() {
   return { send, close };
 }
 
-async function run(which) {
+// 화면 검사 (브라우저 안에서 실행)
+const AUDIT = `(() => {
+  const issues = [];
+  const vw = document.documentElement.clientWidth;
+  if (document.documentElement.scrollWidth > vw + 1) issues.push('가로 넘침 ' + document.documentElement.scrollWidth + '>' + vw);
+  const vis = (el) => { const r = el.getBoundingClientRect(); const cs = getComputedStyle(el); return r.width > 0 && r.height > 0 && cs.visibility !== 'hidden' && !el.closest('[hidden]'); };
+  const name = (el) => (el.getAttribute('aria-label') || el.textContent || el.id || el.className).trim().replace(/\\s+/g, ' ').slice(0, 24);
+  for (const el of document.querySelectorAll('button, a.btn, summary, select, input:not([type=checkbox]):not([type=file]), .check')) {
+    if (!vis(el)) continue;
+    const r = el.getBoundingClientRect();
+    const small = el.matches('input[type=color]') ? false : (r.height < 44 || r.width < 44);
+    if (small) issues.push('작은 누름 영역 ' + Math.round(r.width) + 'x' + Math.round(r.height) + ' «' + name(el) + '»');
+    if (r.left < -1 || r.right > vw + 1) issues.push('화면 밖 «' + name(el) + '» ' + Math.round(r.left) + '..' + Math.round(r.right));
+    if (el.scrollWidth > el.clientWidth + 2 && getComputedStyle(el).overflow !== 'visible') issues.push('글자 넘침 «' + name(el) + '»');
+  }
+  for (const el of document.querySelectorAll('.screen:not([hidden]) *')) {
+    if (!vis(el) || el.children.length) continue;
+    const r = el.getBoundingClientRect();
+    if (r.right > vw + 1) issues.push('잘림 «' + name(el) + '»');
+    if (el.scrollWidth > el.clientWidth + 2 && /hidden|clip/.test(getComputedStyle(el).overflow) && !el.closest('.stage')) issues.push('글자 잘림 «' + name(el) + '»');
+  }
+  // 헤더·진행 표시·질문·카드가 서로 겹치지 않는지 (같은 화면의 바로 위아래 블록)
+  const sec = document.querySelector('.screen:not([hidden])');
+  const blocks = [document.querySelector('.bar'), document.querySelector('.progress:not([hidden])'), ...(sec ? sec.children : [])].filter((x) => x && vis(x));
+  for (let i = 1; i < blocks.length; i++) {
+    const a = blocks[i - 1].getBoundingClientRect(), b = blocks[i].getBoundingClientRect();
+    if (b.top < a.bottom - 1 && !blocks[i].matches('.in-fwd,.in-back')) issues.push('겹침 «' + name(blocks[i - 1]) + '» / «' + name(blocks[i]) + '» ' + Math.round(a.bottom - b.top) + 'px');
+  }
+  return [...new Set(issues)];
+})()`;
+
+async function run(kind) {
+  const C = CASES[kind];
   const { send, close } = await cdp();
   const ev = async (expr) => {
     const r = await send('Runtime.evaluate', { expression: expr, awaitPromise: true, returnByValue: true });
@@ -43,29 +88,122 @@ async function run(which) {
   };
   const until = async (expr, what, ms = 60000) => {
     const t0 = Date.now();
-    while (Date.now() - t0 < ms) { if (await ev(expr)) return; await sleep(150); }
+    while (Date.now() - t0 < ms) { if (await ev(expr)) return; await sleep(120); }
     throw new Error(`시간 초과: ${what}`);
   };
+  const step = () => ev('document.querySelector(".screen:not([hidden])").dataset.step').then(Number);
+  const issues = [];
+  const shots = [];
+  const W = PHONE ? 390 : 1280, H = PHONE ? 844 : 900;
+
+  // 좌표로 누르기 (폰: 터치, 데스크톱: 마우스)
+  async function tap(sel) {
+    const r = await ev(`(() => { const el = document.querySelector(${JSON.stringify(sel)}); if (!el) return null;
+      el.scrollIntoView({ block: 'center' }); const b = el.getBoundingClientRect(); return { x: b.left + b.width / 2, y: b.top + b.height / 2 }; })()`);
+    if (!r) throw new Error(`없음: ${sel}`);
+    await sleep(60);
+    if (PHONE) {
+      await send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: r.x, y: r.y }] });
+      await send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+      await sleep(350); // 사람 손 속도: 바로 이어 누르면 Chrome 이 두 번 누르기 몸짓으로 보고 버린다
+    } else {
+      await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: r.x, y: r.y });
+      await send('Input.dispatchMouseEvent', { type: 'mousePressed', x: r.x, y: r.y, button: 'left', buttons: 1, clickCount: 1 });
+      await send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: r.x, y: r.y, button: 'left', buttons: 0, clickCount: 1 });
+    }
+  }
+  // 그림판 도구: 눌린 표시(aria-pressed)가 바뀌었는지 확인하고, 안 바뀌었으면 한 번 더 누른다.
+  // (에뮬레이션 터치에서 그림판을 끈 직후 누르기가 약 2/10 확률로 click 이 안 생기는 것을 확인함 → 재시도 횟수를 결과에 적는다)
+  let retries = 0;
+  async function tapTool(sel, want = 'true') {
+    for (let k = 0; k < 3; k++) {
+      await tap(sel);
+      if (await ev(`document.querySelector(${JSON.stringify(sel)}).getAttribute('aria-pressed')`) === want) return;
+      retries++;
+    }
+    issues.push(`[06b] 도구가 안 눌림: ${sel}`);
+  }
+  async function type(sel, text) {
+    await tap(sel);
+    await ev(`document.querySelector(${JSON.stringify(sel)}).value=''; true`);
+    await send('Input.insertText', { text });
+  }
+  async function waitStep(n) { await until(`document.querySelector('.screen[data-step="${n}"]') && !document.querySelector('.screen[data-step="${n}"]').hidden && document.querySelector('#loading').hidden`, `${n}단계 화면`); await sleep(320); }
+  async function check(label) {
+    await ev('window.scrollTo(0,0); true');
+    await sleep(80);
+    const found = await ev(AUDIT);
+    for (const f of found) issues.push(`[${label}] ${f}`);
+    if (SHOTS) {
+      const m = await send('Page.getLayoutMetrics');
+      const c = m.cssContentSize || m.contentSize;
+      const h = Math.max(H, Math.min(Math.ceil(c.height), 3000));
+      const r = await send('Page.captureScreenshot', { format: 'png', captureBeyondViewport: h > H, clip: { x: 0, y: 0, width: W, height: h, scale: 1 } });
+      fs.mkdirSync(SHOT_DIR, { recursive: true });
+      const f = path.join(SHOT_DIR, `${kind}-${DEV}-${label}.png`);
+      fs.writeFileSync(f, Buffer.from(r.data, 'base64'));
+      shots.push(path.relative(ROOT, f));
+    }
+  }
+
   try {
-    const W = PHONE ? 390 : 1200, H = PHONE ? 844 : 900;
-    await send('Emulation.setDeviceMetricsOverride', { width: W, height: H, deviceScaleFactor: PHONE ? 2 : 1, mobile: PHONE });
+    await send('Emulation.setDeviceMetricsOverride', { width: W, height: H, deviceScaleFactor: 1, mobile: PHONE });
     if (PHONE) await send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 1 });
     await send('Page.enable');
+    await send('Page.bringToFront'); // 뒤에 깔린 탭은 타이머·그리기가 느려져 누르기를 놓친다 (같은 Chrome 을 다른 작업과 같이 쓸 때)
+    await send('Emulation.setFocusEmulationEnabled', { enabled: true });
     await send('Page.navigate', { url: APP });
-    await until(`document.readyState==='complete' && document.querySelectorAll('#emotions input').length>0`, '페이지 로드');
-    await ev(`document.querySelector('#agree').checked=true; document.querySelector('#taste').value=''; true`);
+    await until(`document.readyState==='complete' && document.querySelector('#mode').textContent==='데모'`, '페이지 로드 (데모 모드)');
+    await sleep(300);
 
-    if (which === 'draw') {
-      // 초록 펜(굵게)으로 가로로 넓은 덩어리를 칠하고, 검은 펜(보통)으로 윤곽을 두른다
-      await ev(`document.querySelector('#pad').scrollIntoView({block:'center'}); true`);
-      await sleep(200);
-      const rect = await ev(`(()=>{const r=document.querySelector('#pad').getBoundingClientRect();return {x:r.left,y:r.top,w:r.width}})()`);
+    // 0. 동의 없이 시작 → 안내가 떠야 한다 → 체크 → 시작
+    await tap('#start');
+    if (await ev(`document.querySelector('#agreeMsg').hidden`)) issues.push('[00] 동의 안 했는데 안내가 안 뜸');
+    await check('00-start');
+    await tap('.check input#agree');
+    await tap('#start');
+
+    // 1. 종류
+    await waitStep(1); await check('01-species');
+    if (C.speciesText) {
+      await tap('#optSpecies [data-id="custom"]');
+      await type('#speciesText', C.speciesText);
+      await check('01b-species-custom');
+      await tap('#speciesNext');
+    } else await tap(`#optSpecies [data-id="${C.species}"]`);
+
+    // 2. 색
+    await waitStep(2); await check('02-color');
+    if (C.colorHex) {
+      // 운영체제 색 고르기 창은 자동으로 못 누르므로 값만 넣고 input 이벤트를 보낸다
+      await ev(`(() => { const i = document.querySelector('#colorInput'); i.value = '${C.colorHex}'; i.dispatchEvent(new Event('input', { bubbles: true })); return true; })()`);
+      await sleep(100);
+      await check('02b-color-custom');
+      await tap('#colorNext');
+    } else await tap(`#optColors [data-id="${C.color}"]`);
+
+    // 3. 성격 · 4. 쓰는 곳
+    await waitStep(3); await check('03-persona'); await tap(`#optPersona [data-id="${C.persona}"]`);
+    await waitStep(4); await check('04-use'); await tap(`#optUse [data-id="${C.use}"]`);
+
+    // 5. 꾸미기
+    await waitStep(5);
+    if (C.acc.length) { for (const a of C.acc) await tap(`#optAcc [data-id="${a}"]`); await check('05-acc'); await tap('#accNext'); }
+    else { await check('05-acc'); await tap('#optAcc [data-id="none"]'); }
+
+    // 6. 그림
+    await waitStep(6); await check('06-ref');
+    if (C.ref === 'draw') {
+      await tap('#refChoose [data-ref="draw"]');
+      await sleep(250);
+      const rect = await ev(`(()=>{const el=document.querySelector('#pad'); el.scrollIntoView({block:'center'}); const r=el.getBoundingClientRect();return {x:r.left,y:r.top,w:r.width}})()`);
       const P = (u, v) => ({ x: rect.x + u * rect.w, y: rect.y + v * rect.w });
       const draw = async (pts) => {
         if (PHONE) {
           await send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [P(...pts[0])] });
           for (const p of pts.slice(1)) await send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [P(...p)] });
           await send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+          await sleep(350);
         } else {
           await send('Input.dispatchMouseEvent', { type: 'mousePressed', ...P(...pts[0]), button: 'left', buttons: 1, clickCount: 1 });
           for (const p of pts.slice(1)) await send('Input.dispatchMouseEvent', { type: 'mouseMoved', ...P(...p), button: 'left', buttons: 1 });
@@ -73,20 +211,31 @@ async function run(which) {
         }
       };
       const ellipse = (rx, ry, n = 48) => Array.from({ length: n + 1 }, (_, i) => [0.5 + rx * Math.cos(i / n * 2 * Math.PI), 0.5 + ry * Math.sin(i / n * 2 * Math.PI)]);
-      await ev(`document.querySelector('[data-c="#7bd389"]').click(); document.querySelector('[data-size="thick"]').click(); true`);
-      for (let v = -0.2; v <= 0.2001; v += 0.035) { // 가로 줄로 칠하기 (타원 안쪽)
+      await tapTool('[data-c="#7bd389"]'); await tapTool('[data-size="thick"]');
+      await ev(`document.querySelector('#pad').scrollIntoView({block:'center'}); true`);
+      const r2 = await ev(`(()=>{const r=document.querySelector('#pad').getBoundingClientRect();return {x:r.left,y:r.top,w:r.width}})()`);
+      Object.assign(rect, r2);
+      for (let v = -0.2; v <= 0.2001; v += 0.035) {
         const half = 0.36 * Math.sqrt(Math.max(0, 1 - (v / 0.22) ** 2));
         await draw([[0.5 - half, 0.5 + v], [0.5, 0.5 + v], [0.5 + half, 0.5 + v]]);
       }
-      await ev(`document.querySelector('[data-c="#2d2630"]').click(); document.querySelector('[data-size="mid"]').click(); true`);
+      await tapTool('[data-c="#2d2630"]'); await tapTool('[data-size="mid"]');
+      Object.assign(rect, await ev(`(()=>{const el=document.querySelector('#pad'); el.scrollIntoView({block:'center'}); const r=el.getBoundingClientRect();return {x:r.left,y:r.top,w:r.width}})()`));
       await draw(ellipse(0.38, 0.24));
-      // 지우개 한 번 + 되돌리기 한 번 (도구가 동작하는지)
-      await ev(`document.querySelector('#padEraser').click(); true`);
+      await tapTool('#padEraser');
+      Object.assign(rect, await ev(`(()=>{const el=document.querySelector('#pad'); el.scrollIntoView({block:'center'}); const r=el.getBoundingClientRect();return {x:r.left,y:r.top,w:r.width}})()`));
       await draw([[0.3, 0.5], [0.7, 0.5]]);
-      await ev(`document.querySelector('#padUndo').click(); document.querySelector('#padEraser').click(); true`);
-      await sleep(100);
-    } else {
-      // 브라우저 안에서 세로로 긴 보라색 그림을 JPG 로 만들어 파일로 저장 → 파일 입력에 넣는다
+      const before = await ev(`document.querySelector('#pad').toDataURL().length`);
+      for (let k = 0; k < 3; k++) { await tap('#padUndo'); if (await ev(`document.querySelector('#pad').toDataURL().length`) !== before) break; retries++; }
+      await tapTool('#padEraser', 'false');
+      // 그림판에 초록 칠 + 검은 윤곽이 실제로 남았는지 (지우개 줄은 되돌리기로 사라져야 한다)
+      const px = await ev(`(()=>{const c=document.querySelector('#pad').getContext('2d').getImageData(0,0,512,512).data;let k=0,g=0;for(let i=0;i<c.length;i+=4){if(c[i]<80&&c[i+1]<80)k++;else if(c[i]===123&&c[i+1]===211)g++}return {k,g}})()`);
+      console.log(`그림판 픽셀: 검은 윤곽 ${px.k} · 초록 ${px.g} · 도구 누르기 재시도 ${retries}회`);
+      if (px.k < 3000 || px.g < 30000) issues.push(`[06b] 그림판에 그린 것이 덜 남음 (검정 ${px.k}, 초록 ${px.g})`);
+      await check('06b-draw');
+      await tap('#useDraw');
+    } else if (C.ref === 'upload') {
+      await tap('#refChoose [data-ref="upload"]');
       const b64 = await ev(`(()=>{const c=document.createElement('canvas');c.width=600;c.height=900;const x=c.getContext('2d');
         x.fillStyle='#fdfdf8';x.fillRect(0,0,600,900);x.fillStyle='#9b6bf2';x.beginPath();x.ellipse(300,470,170,330,0,0,Math.PI*2);x.fill();
         x.lineWidth=10;x.strokeStyle='#222';x.stroke();x.fillStyle='#222';x.beginPath();x.arc(240,380,16,0,7);x.arc(360,380,16,0,7);x.fill();
@@ -94,44 +243,65 @@ async function run(which) {
       fs.mkdirSync(OUT, { recursive: true });
       const src = path.join(OUT, 't_upload_src.jpg');
       fs.writeFileSync(src, Buffer.from(b64, 'base64'));
-      await ev(`document.querySelector('[data-tab=upload]').click(); true`);
       const { root } = await send('DOM.getDocument', {});
       const { nodeId } = await send('DOM.querySelector', { nodeId: root.nodeId, selector: '#refFile' });
       await send('DOM.setFileInputFiles', { nodeId, files: [src] });
       await until(`!document.querySelector('#refPreview').hidden`, '업로드 미리보기');
+      await sleep(200);
+      await check('06b-upload');
+      await tap('#useUpload');
+    } else {
+      await tap('#refChoose [data-ref="skip"]');
     }
-    const refLabel = await ev(`document.querySelector('#refLabel').textContent`);
-    await sleep(300);
-    await shot(send, `t_${which}_${PHONE ? 'phone' : 'desktop'}_ref.png`, false);
 
-    // ① → ② → ③ → ④
-    await ev(`document.querySelector('#btnBase').click(); true`);
-    await until(`document.querySelector('#baseStage img') && document.querySelector('#busy').hidden`, '① 캐릭터');
-    const note = await ev(`document.querySelector('#baseNote').textContent`);
-    await ev(`document.querySelector('#btnPoses').click(); true`);
-    await until(`document.querySelectorAll('#poses .pose img').length===3 && document.querySelector('#busy').hidden`, '② 3종');
-    await ev(`document.querySelector('#btnGif').click(); true`);
-    await until(`document.querySelector('#gifInfo').textContent.length>0 && document.querySelector('#busy').hidden`, '③ GIF');
-    await until(`[...document.querySelectorAll('#downloads a')].length===4`, '④ 내려받기 4개');
+    // 7. 시안
+    await waitStep(7);
+    const note = await ev(`document.querySelector('#applied').innerText`);
+    await check('07-base');
+    if (C.revise) {
+      await tap('#openRevise');
+      await type('#revision', C.revise);
+      await check('07b-revise');
+      await tap('#btnRevise');
+      await until(`document.querySelector('#loading').hidden && document.querySelector('#reviseBox').hidden`, '고치기');
+      await sleep(300);
+      // 뒤로 가기 두 번(7→6→7: 같은 답이면 다시 만들지 않고 그대로) 확인
+      await tap('#back'); await waitStep(6);
+      const before = await ev(`document.querySelector('#baseStage img').src.length`);
+      await tap('#refChoose [data-ref="skip"]'); await waitStep(7);
+      if (await ev(`document.querySelector('#baseStage img').src.length`) !== before) issues.push('[07] 뒤로 갔다 오니 고친 그림이 바뀜');
+    }
+    await tap('#likeBase');
+
+    // 8. 표정
+    await waitStep(8);
+    const rec = await ev(`[...document.querySelectorAll('#emotions .chip[aria-pressed=true]')].map(b=>b.textContent).join(',')`);
+    await check('08-emotions');
+    await tap('#btnPoses');
+
+    // 9. 표정 결과
+    await waitStep(9);
+    await until(`document.querySelectorAll('#poses .pick img').length===3`, '표정 3장');
+    await check('09-poses');
+    if (kind === 'draw') { // 카드 하나 다시 뽑기 + GIF 에 쓸 그림 바꾸기
+      await tap('#poses .pose:nth-child(3) .btn.small');
+      await until(`document.querySelector('#loading').hidden && document.querySelectorAll('#poses .pick img').length===3`, '다시 뽑기');
+      await tap('#poses .pose:nth-child(1) .pick'); // 1번 빼기 → 2번만 남음
+      await tap('#poses .pose:nth-child(3) .pick'); // 3번 넣기
+      const sel = await ev(`[...document.querySelectorAll('#poses .pose')].map((p,i)=>p.classList.contains('sel')?i:-1).filter(i=>i>=0).join(',')`);
+      if (sel !== '1,2') issues.push(`[09] GIF 선택이 이상함: ${sel}`);
+    }
+    await tap('#btnGif');
+
+    // 10. 완성
+    await waitStep(10);
+    await until(`document.querySelectorAll('#downloads a').length===4`, '내려받기 4개');
+    await sleep(900); // /__save 업로드가 끝나도록
     const gifInfo = await ev(`document.querySelector('#gifInfo').textContent`);
     const links = await ev(`[...document.querySelectorAll('#downloads a')].map(a=>a.download).join(' | ')`);
-    await sleep(800); // /__save 업로드가 끝나도록
-    await ev(`document.querySelector('#step1').scrollIntoView(); true`);
-    await shot(send, `t_${which}_${PHONE ? 'phone' : 'desktop'}_full.png`, true);
-    return { refLabel, note, gifInfo, links };
+    await check('10-done');
+    return { note, rec, gifInfo, links, issues, shots };
   } finally { await close(); }
-}
-
-async function shot(send, name, full) {
-  let clip;
-  if (full) {
-    const m = await send('Page.getLayoutMetrics');
-    const c = m.cssContentSize || m.contentSize;
-    clip = { x: 0, y: 0, width: c.width, height: Math.min(c.height, 6000), scale: 1 };
-  }
-  const r = await send('Page.captureScreenshot', { format: 'png', captureBeyondViewport: !!full, ...(clip ? { clip } : {}) });
-  fs.mkdirSync(OUT, { recursive: true });
-  fs.writeFileSync(path.join(OUT, name), Buffer.from(r.data, 'base64'));
 }
 
 // 결과 PNG 에서 가장 많이 쓰인 불투명 색 = 캐릭터 몸 색
@@ -148,23 +318,32 @@ function dominantOpaque(file) {
 }
 
 (async () => {
-  const cases = which === 'all' ? ['draw', 'upload'] : [which];
+  const cases = which === 'all' ? ['draw', 'upload', 'skip'] : [which];
+  let bad = 0;
   for (const c of cases) {
-    // 이전 결과 치우기 (out 바로 아래 파일만)
     if (fs.existsSync(OUT)) for (const f of fs.readdirSync(OUT)) if (/\.(png|gif)$/.test(f)) fs.unlinkSync(path.join(OUT, f));
-    console.log(`\n=== ${c} ${PHONE ? '(폰 390px, 터치)' : '(데스크톱, 마우스)'} ===`);
+    console.log(`\n=== ${c} ${PHONE ? '(폰 390x844, 터치)' : '(데스크톱 1280x900, 마우스)'} ===`);
     const r = await run(c);
-    console.log(r);
+    console.log(`반영 표시: ${r.note.replace(/\n/g, ' / ')}`);
+    console.log(`추천 표정: ${r.rec}`);
+    console.log(`GIF: ${r.gifInfo}`);
+    console.log(`내려받기: ${r.links}`);
+    if (r.shots.length) console.log(`캡처 ${r.shots.length}장 → docs/screens/`);
+    console.log(r.issues.length ? `화면 문제 ${r.issues.length}건:\n  ${r.issues.join('\n  ')}` : '화면 검사: 겹침·잘림·글자 넘침·작은 버튼 없음');
+    bad += r.issues.length;
     const dir = path.join(OUT, `${c}${PHONE ? '_phone' : ''}`);
     fs.rmSync(dir, { recursive: true, force: true }); fs.mkdirSync(dir, { recursive: true });
     for (const f of fs.readdirSync(OUT)) if (/\.(png|gif|jpg)$/.test(f)) fs.renameSync(path.join(OUT, f), path.join(dir, f));
-    const ref = decodePNG(fs.readFileSync(path.join(dir, 't_reference.png')));
-    const a = analyzeReference(ref.rgba, ref.w, ref.h);
-    console.log(`레퍼런스 ${ref.w}x${ref.h} 주된 색 rgb(${a.color}) · 가로/세로 ${a.aspect.toFixed(2)} · 채움률 ${a.fill.toFixed(2)}`);
-    for (const f of fs.readdirSync(dir).filter((f) => /^(base|pose_).*\.png$/.test(f)).sort()) {
-      const d = dominantOpaque(path.join(dir, f));
-      const dist = Math.hypot(...d.rgb.map((v, i) => v - a.color[i]));
-      console.log(`  ${f.padEnd(22)} 몸 색 rgb(${d.rgb}) 면적 ${(d.share * 100).toFixed(1)}% · 레퍼런스와 거리 ${dist.toFixed(1)}`);
+    const refFile = path.join(dir, 't_reference.png');
+    if (fs.existsSync(refFile)) {
+      const ref = decodePNG(fs.readFileSync(refFile));
+      const a = analyzeReference(ref.rgba, ref.w, ref.h);
+      console.log(`레퍼런스 ${ref.w}x${ref.h} 주된 색 rgb(${a.color}) · 가로/세로 ${a.aspect.toFixed(2)}`);
+      for (const f of fs.readdirSync(dir).filter((f) => /^(base|pose_).*\.png$/.test(f)).sort()) {
+        const d = dominantOpaque(path.join(dir, f));
+        console.log(`  ${f.padEnd(22)} 몸 색 rgb(${d.rgb}) · 레퍼런스와 거리 ${Math.hypot(...d.rgb.map((v, i) => v - a.color[i])).toFixed(1)}`);
+      }
     }
   }
+  if (bad) { console.error(`\n화면 문제 합계 ${bad}건`); process.exit(1); }
 })().catch((e) => { console.error('실패:', e.message); process.exit(1); });

@@ -2,13 +2,15 @@
 //   GET  → 지금 모드(데모/실제 AI) 알려 주기
 //   POST → { action: "base" | "revise" | "pose", ... } → { mode, images: [{ id, label, dataUrl }], note? }
 //          base 는 reference(선택): 사용자가 그린/올린 그림 PNG data URL (디코드 후 2MB 이하, 넘으면 400)
+//               styleHint(선택): 설문 답을 영어 지시로 바꾼 것 · choices(선택): { species, color, accessories } (데모가 그림에 반영)
 // 로컬은 server.js 가, 배포 시에는 Vercel 같은 곳이 이 파일을 (req, res) 함수로 그대로 부른다.
 'use strict';
 const { getProvider } = require('../lib/providers');
 const { EMOTIONS } = require('../lib/prompts');
+const { SPECIES, ACCESSORIES, COLORS } = require('../lib/demo-draw');
 
 const MAX_BODY = 12 * 1024 * 1024;
-const MAX_TASTE = 300, MAX_SITUATION = 200, MAX_REVISION = 120;
+const MAX_TASTE = 300, MAX_SITUATION = 200, MAX_REVISION = 120, MAX_STYLE_HINT = 600;
 const MAX_REFERENCE = 2 * 1024 * 1024; // 그림 레퍼런스 상한 (브라우저에서 최대 1024px PNG 로 줄여 보낸다)
 
 // 실제 AI 모드 비용 보호: IP 당 시간당 호출 수 제한 (메모리 기반, 서버리스에서는 인스턴스별 근사치)
@@ -61,6 +63,16 @@ function referenceFromDataUrl(s) {
   if (buf.length < 8 || buf.readUInt32BE(0) !== 0x89504e47) throw Object.assign(new Error('그림 레퍼런스를 읽을 수 없습니다'), { status: 400 });
   return { png: buf };
 }
+/** 설문 선택값: 정해진 값만 통과시킨다 (나머지는 버림) */
+function cleanChoices(c) {
+  if (!c || typeof c !== 'object') return null;
+  const color = typeof c.color === 'string' && (COLORS[c.color] || /^#[0-9a-f]{6}$/i.test(c.color)) ? c.color : null;
+  return {
+    species: SPECIES.includes(c.species) ? c.species : null,
+    color,
+    accessories: Array.isArray(c.accessories) ? c.accessories.filter((a) => ACCESSORIES.includes(a)).slice(0, 4) : undefined,
+  };
+}
 const toDataUrl = (png) => `data:image/png;base64,${png.toString('base64')}`;
 const clean = (s, max) => String(s || '').replace(/[\u0000-\u001f]/g, ' ').trim().slice(0, max);
 
@@ -84,8 +96,9 @@ module.exports = async function handler(req, res) {
       // 그림을 넣었으면 글은 비어 있어도 된다
       if (taste.length < 2 && !reference) return send(res, 400, { error: '캐릭터 취향을 한 줄 이상 적거나 그림을 넣어 주세요' });
       if (!mode.demo && !allow(ip, 1)) return send(res, 429, { error: '잠시 후 다시 시도해 주세요 (시간당 호출 한도)' });
-      const r = await provider.createBase({ taste, situation, reference });
-      return send(res, 200, { mode, images: [{ id: 'base', label: '기준 캐릭터', dataUrl: toDataUrl(r.png) }], note: r.note, reference: r.reference });
+      const styleHint = clean(body.styleHint, MAX_STYLE_HINT), choices = cleanChoices(body.choices);
+      const r = await provider.createBase({ taste, situation, reference, styleHint, choices });
+      return send(res, 200, { mode, images: [{ id: 'base', label: '기준 캐릭터', dataUrl: toDataUrl(r.png) }], note: r.note, applied: r.applied, reference: r.reference });
     }
 
     if (action === 'revise') {

@@ -2,131 +2,231 @@
 <html lang="ko">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>글로 만드는 내 이모티콘</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#f6f3ee">
+  <title>골라티콘 — 고르기만 하면 내 이모티콘</title>
+  <meta name="description" content="그림을 못 그려도 괜찮아요. 질문에 골라 답하면 나만의 이모티콘 캐릭터·표정 3종·움직이는 이모티콘이 나와요.">
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
-<header class="top">
-  <div>
-    <h1>글로 만드는 내 이모티콘</h1>
-    <p class="sub">그림을 못 그려도 괜찮아요. 글 몇 줄 → 내 캐릭터 → 표정 3종 → 움직이는 이모티콘</p>
+<div class="app" id="app">
+  <header class="bar">
+    <button type="button" id="back" class="iconbtn" aria-label="이전 단계로" hidden>
+      <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    </button>
+    <p class="brand" aria-label="골라티콘">골라티콘</p>
+    <span id="mode" class="mode" title="지금 그림을 만드는 방식">확인 중</span>
+  </header>
+
+  <nav class="progress" id="progress" aria-label="진행 단계" hidden>
+    <ol>
+      <li data-g="0"><span class="dot"></span><span class="sr">캐릭터 고르기</span></li>
+      <li data-g="1"><span class="dot"></span><span class="sr">시안 보기</span></li>
+      <li data-g="2"><span class="dot"></span><span class="sr">표정·움직임</span></li>
+      <li data-g="3"><span class="dot"></span><span class="sr">완성</span></li>
+    </ol>
+    <p class="stage-name" id="stageName" aria-live="polite"></p>
+  </nav>
+
+  <main id="screens">
+    <!-- 0. 시작 -->
+    <section class="screen" data-step="0" aria-labelledby="q0">
+      <div class="intro">
+        <h1 id="q0" class="q big" tabindex="-1">고르기만 하면<br>내 이모티콘이 나와요</h1>
+        <p class="lead">그림을 못 그려도 괜찮아요. 질문 6개에 답하면 나만의 캐릭터, 표정 3개, 움직이는 이모티콘까지 만들어 드려요.</p>
+        <div class="examples" aria-label="이렇게 만들 수 있어요 (예시 캐릭터 3개)">
+          <img src="img/example-1.png" alt="예시: 리본을 단 분홍 토끼가 웃는 모습" width="512" height="512">
+          <img src="img/example-2.png" alt="예시: 새싹이 난 민트색 곰" width="512" height="512">
+          <img src="img/example-3.png" alt="예시: 안경을 쓴 노란 병아리가 엄지를 든 모습" width="512" height="512">
+        </div>
+        <p class="caption">예시 그림 · 3분이면 충분해요</p>
+      </div>
+      <div class="bottom">
+        <div class="consent" id="consent">
+          <p class="consent-title">시작 전에 확인해 주세요</p>
+          <ul>
+            <li>내가 고른 답, 내가 그린 그림만 넣어 주세요.</li>
+            <li>실존 인물의 얼굴·이름, 다른 회사 캐릭터는 넣지 마세요.</li>
+            <li>만 18세 이상만 쓸 수 있어요.</li>
+            <li>만든 그림은 모두 <b>AI 생성</b> 결과물이고, 내려받는 파일에 «AI 생성» 표시가 들어가요.</li>
+          </ul>
+          <label class="check"><input type="checkbox" id="agree"><span>위 내용을 확인했고 만 18세 이상이에요</span></label>
+          <p class="err-msg" id="agreeMsg" role="alert" hidden>위 내용을 확인하고 체크해 주세요.</p>
+        </div>
+        <button type="button" class="btn primary" id="start">시작하기</button>
+      </div>
+    </section>
+
+    <!-- 1. 종류 -->
+    <section class="screen" data-step="1" aria-labelledby="q1" hidden>
+      <h1 id="q1" class="q" tabindex="-1">어떤 친구를 만들까요?</h1>
+      <div class="bottom">
+        <div class="opts grid2" id="optSpecies" role="group" aria-labelledby="q1"></div>
+        <div class="custom" id="speciesCustom" hidden>
+          <label for="speciesText">어떤 친구인지 짧게 적어 주세요</label>
+          <input id="speciesText" maxlength="40" placeholder="예: 펭귄, 구름, 작은 공룡" autocomplete="off">
+          <button type="button" class="btn primary" id="speciesNext">다음</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- 2. 색 -->
+    <section class="screen" data-step="2" aria-labelledby="q2" hidden>
+      <h1 id="q2" class="q" tabindex="-1">무슨 색이 좋아요?</h1>
+      <div class="bottom">
+        <div class="colors" id="optColors" role="group" aria-labelledby="q2"></div>
+        <div class="opt custom-color">
+          <label class="colorpick" for="colorInput"><span class="swatch-ring"><input type="color" id="colorInput" value="#7fb8a8" aria-label="직접 색 고르기"></span><span>직접 고르기</span></label>
+          <button type="button" class="btn ghost" id="colorNext" hidden>이 색으로</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- 3. 성격 -->
+    <section class="screen" data-step="3" aria-labelledby="q3" hidden>
+      <h1 id="q3" class="q" tabindex="-1">어떤 성격이에요?</h1>
+      <div class="bottom"><div class="opts" id="optPersona" role="group" aria-labelledby="q3"></div></div>
+    </section>
+
+    <!-- 4. 쓰는 곳 -->
+    <section class="screen" data-step="4" aria-labelledby="q4" hidden>
+      <h1 id="q4" class="q" tabindex="-1">어디서 주로 쓸 거예요?</h1>
+      <p class="sub">고른 곳에 맞춰 분위기와 말투를 정해요.</p>
+      <div class="bottom"><div class="opts" id="optUse" role="group" aria-labelledby="q4"></div></div>
+    </section>
+
+    <!-- 5. 꾸미기 (여러 개) -->
+    <section class="screen" data-step="5" aria-labelledby="q5" hidden>
+      <h1 id="q5" class="q" tabindex="-1">꾸밀 거 있어요?</h1>
+      <p class="sub">여러 개 골라도 돼요.</p>
+      <div class="bottom">
+        <div class="opts grid2" id="optAcc" role="group" aria-labelledby="q5"></div>
+        <button type="button" class="btn primary" id="accNext">다음</button>
+      </div>
+    </section>
+
+    <!-- 6. 그림 레퍼런스 (선택) -->
+    <section class="screen" data-step="6" aria-labelledby="q6" hidden>
+      <h1 id="q6" class="q" tabindex="-1">그림으로 알려 줄래요?</h1>
+      <p class="sub" id="refSub">안 해도 괜찮아요. 대충 그린 낙서 한 장이면 모양·색을 따라 다듬어요.</p>
+
+      <div class="bottom" id="refChoose">
+        <div class="opts" role="group" aria-labelledby="q6">
+          <button type="button" class="opt" data-ref="draw"><span class="t">직접 그리기</span><span class="d">손가락이나 마우스로 쓱쓱</span></button>
+          <button type="button" class="opt" data-ref="upload"><span class="t">그림 올리기</span><span class="d">내가 그린 그림 PNG·JPG 한 장</span></button>
+          <button type="button" class="opt" data-ref="skip"><span class="t">건너뛰기</span><span class="d">고른 답만으로 만들어요</span></button>
+        </div>
+        <p class="rule">사람 얼굴 사진·남의 캐릭터는 올리지 마세요. 내가 그린 낙서나 내가 만든 그림만 넣어 주세요.</p>
+      </div>
+
+      <div class="refview" id="refDraw" hidden>
+        <canvas id="pad" class="pad" aria-label="그림판: 손가락이나 마우스로 그리세요"></canvas>
+        <div class="padtools">
+          <div class="swatches" id="padColors" role="group" aria-label="펜 색"></div>
+          <div class="toolrow">
+            <span class="grp" role="group" aria-label="펜 굵기">
+              <button type="button" data-size="thin" aria-label="가는 펜"><i class="pdot s1"></i></button>
+              <button type="button" data-size="mid" aria-label="보통 펜"><i class="pdot s2"></i></button>
+              <button type="button" data-size="thick" aria-label="굵은 펜"><i class="pdot s3"></i></button>
+            </span>
+            <button type="button" id="padEraser">지우개</button>
+            <button type="button" id="padUndo" aria-label="한 번 되돌리기">되돌리기</button>
+            <button type="button" id="padClear">전체 지우기</button>
+          </div>
+        </div>
+        <button type="button" class="btn primary" id="useDraw">이 그림으로 만들기</button>
+      </div>
+
+      <div class="refview" id="refUpload" hidden>
+        <label class="btn outline filebtn">PNG·JPG 한 장 고르기<input type="file" id="refFile" accept="image/png,image/jpeg"></label>
+        <p class="hint">정사각형으로 줄여(최대 1024px) 보내요. 내가 그린 그림·내가 만든 그림만.</p>
+        <div id="refPreview" class="refpreview" hidden>
+          <img id="refThumb" alt="올린 그림 미리보기">
+          <div><b>이 그림을 참고해요</b><br><span id="refLabel" class="hint"></span><br>
+            <button type="button" class="btn small" id="refRemove">빼기</button></div>
+        </div>
+        <button type="button" class="btn primary" id="useUpload">이 그림으로 만들기</button>
+      </div>
+    </section>
+
+    <!-- 7. 캐릭터 시안 -->
+    <section class="screen" data-step="7" aria-labelledby="q7" hidden>
+      <h1 id="q7" class="q" tabindex="-1">이런 친구가 나왔어요</h1>
+      <div class="stage checker big" id="baseStage"></div>
+      <div class="applied" id="applied"></div>
+      <div class="bottom">
+        <div class="revise" id="reviseBox" hidden>
+          <label for="revision">어디를 고칠까요? 한 줄로 적어 주세요</label>
+          <input id="revision" maxlength="120" placeholder="예: 눈을 더 크게" autocomplete="off">
+          <button type="button" class="btn primary" id="btnRevise">고쳐서 다시 뽑기</button>
+        </div>
+        <button type="button" class="btn primary" id="likeBase">마음에 들어요</button>
+        <button type="button" class="btn outline" id="openRevise" aria-expanded="false">한 줄로 고치기</button>
+        <button type="button" class="btn text restart">처음부터</button>
+      </div>
+    </section>
+
+    <!-- 8. 표정 고르기 -->
+    <section class="screen" data-step="8" aria-labelledby="q8" hidden>
+      <h1 id="q8" class="q" tabindex="-1">어떤 표정 3개를 만들까요?</h1>
+      <p class="sub" id="emoHint"></p>
+      <div class="bottom">
+        <div class="chips" id="emotions" role="group" aria-labelledby="q8"></div>
+        <p class="count" id="emoCount" aria-live="polite"></p>
+        <button type="button" class="btn primary" id="btnPoses">표정 3개 만들기</button>
+      </div>
+    </section>
+
+    <!-- 9. 표정 결과 + GIF -->
+    <section class="screen" data-step="9" aria-labelledby="q9" hidden>
+      <h1 id="q9" class="q" tabindex="-1">표정 3개가 나왔어요</h1>
+      <p class="sub">움직이는 이모티콘에 쓸 <b>2장</b>을 눌러 고르세요.</p>
+      <div class="poses" id="poses"></div>
+      <details class="settings">
+        <summary>움직임 설정</summary>
+        <div class="setrow">
+          <label class="check"><input type="checkbox" id="optBounce" checked><span>통통 튀기</span></label>
+          <label class="check"><input type="checkbox" id="optTilt" checked><span>살짝 기울이기</span></label>
+          <label class="check"><input type="checkbox" id="optBadge" checked><span>그림에 «AI 생성» 배지</span></label>
+          <label class="sel">속도 <select id="optSpeed"><option value="90">느리게</option><option value="70" selected>보통</option><option value="50">빠르게</option></select></label>
+        </div>
+      </details>
+      <div class="bottom">
+        <p class="count" id="pickCount" aria-live="polite"></p>
+        <button type="button" class="btn primary" id="btnGif">움직이는 이모티콘 만들기</button>
+        <button type="button" class="btn text" id="skipGif">움직이는 건 건너뛰고 저장하기</button>
+      </div>
+    </section>
+
+    <!-- 10. 완성 -->
+    <section class="screen" data-step="10" aria-labelledby="q10" hidden>
+      <h1 id="q10" class="q" tabindex="-1">완성했어요!</h1>
+      <div class="final">
+        <div class="stage checker big" id="gifStage"></div>
+        <div class="thumbs" id="thumbs"></div>
+        <p class="hint center" id="gifInfo"></p>
+      </div>
+      <div class="howto">
+        <p><b>메신저에는 사진으로 보내세요.</b> 저장한 PNG·GIF 를 대화방의 «사진(앨범) 보내기»로 보내면 돼요.</p>
+        <p class="hint">개인 대화용이에요. 카카오 이모티콘 스튜디오는 현재 생성형 AI 이모티콘 제안을 받지 않아요. 모든 그림은 <b>AI 생성</b> 이미지이고, 파일에 «AI 생성» 표시가 들어 있어요.</p>
+      </div>
+      <div class="bottom">
+        <div class="downloads" id="downloads"></div>
+        <button type="button" class="btn text restart">처음부터 다시 만들기</button>
+      </div>
+    </section>
+  </main>
+
+  <div class="loading" id="loading" hidden role="status" aria-live="polite">
+    <div class="hop" aria-hidden="true">
+      <svg viewBox="0 0 120 120" width="120" height="120"><path class="sil" d="M30 44 L26 14 L50 32 Q60 29 70 32 L94 14 L90 44 Q104 58 102 78 Q100 104 60 106 Q20 104 18 78 Q16 58 30 44 Z"/><circle cx="47" cy="66" r="4.5" fill="#fff"/><circle cx="73" cy="66" r="4.5" fill="#fff"/></svg>
+      <span class="shadow"></span>
+    </div>
+    <p class="load-title" id="loadTitle">만드는 중…</p>
+    <p class="load-time" id="loadTime"></p>
   </div>
-  <span id="mode" class="mode" title="지금 이미지 생성 방식">모드 확인 중…</span>
-</header>
-
-<aside class="notice" role="note">
-  <strong>사용 전 확인</strong>
-  <ul>
-    <li>본인이 직접 쓴 설명만 넣어 주세요.</li>
-    <li>실존 인물의 얼굴·이름, 다른 회사 캐릭터는 넣지 마세요.</li>
-    <li>만 18세 이상만 쓸 수 있어요.</li>
-    <li class="refrule">그림을 넣을 때: <b>사람 얼굴 사진·남의 캐릭터는 올리지 마세요. 내가 그린 낙서나 내가 만든 그림만 넣어 주세요.</b></li>
-    <li>만든 그림은 모두 <b>AI 생성</b> 결과물이며, 내려받는 파일에 «AI 생성» 표시가 들어갑니다.</li>
-  </ul>
-  <label class="agree"><input type="checkbox" id="agree"> 위 내용을 확인했고 만 18세 이상입니다</label>
-</aside>
-
-<main>
-  <!-- ① 캐릭터 시안 -->
-  <section class="step" id="step1">
-    <h2><span class="num">1</span> 캐릭터 시안</h2>
-    <div class="grid2">
-      <div>
-        <label for="taste">어떤 캐릭터면 좋겠어요? (취향)</label>
-        <textarea id="taste" rows="3" maxlength="300" placeholder="예: 하늘색 통통한 고양이, 머리에 새싹, 순한 눈"></textarea>
-        <label for="situation">어디서 쓸 거예요? (상황·말투, 선택)</label>
-        <input id="situation" maxlength="200" placeholder="예: 친구 단톡방에서 리액션용, 귀엽고 살짝 엉뚱하게">
-        <div class="examples">예시:
-          <button type="button" class="ex" data-t="분홍색 고양이, 리본, 동글동글" data-s="친구랑 카톡할 때 리액션">분홍 고양이</button>
-          <button type="button" class="ex" data-t="노란 병아리, 작고 통통함" data-s="가족 단톡방 인사용">노란 병아리</button>
-          <button type="button" class="ex" data-t="민트색 곰, 모자 씀, 순한 눈" data-s="회사 동료에게 쓰는 무난한 이모티콘">민트 곰</button>
-        </div>
-        <details class="refbox" id="refBox" open>
-          <summary>그림으로 알려 주기 <span class="opt">(선택)</span></summary>
-          <p class="hint">대충 그린 낙서나 내가 가진 그림 한 장을 넣으면, 그 모양·색·분위기를 따라 깔끔한 이모티콘으로 다듬어요.
-            <b>사람 얼굴 사진·남의 캐릭터는 올리지 마세요.</b></p>
-          <div class="reftabs" role="tablist">
-            <button type="button" role="tab" data-tab="draw" aria-selected="true">✏️ 직접 그리기</button>
-            <button type="button" role="tab" data-tab="upload" aria-selected="false">🖼️ 파일 올리기</button>
-          </div>
-          <div id="refDraw" class="refdraw">
-            <canvas id="pad" class="pad" aria-label="그림판: 손가락이나 마우스로 그리세요"></canvas>
-            <div class="padtools">
-              <div class="swatches" id="padColors" aria-label="펜 색"></div>
-              <div class="toolrow">
-                <span class="grp" aria-label="펜 굵기">
-                  <button type="button" data-size="thin" title="가늘게"><i class="dot s1"></i></button>
-                  <button type="button" data-size="mid" title="보통"><i class="dot s2"></i></button>
-                  <button type="button" data-size="thick" title="굵게"><i class="dot s3"></i></button>
-                </span>
-                <button type="button" id="padEraser">지우개</button>
-                <button type="button" id="padUndo">↶ 되돌리기</button>
-                <button type="button" id="padClear">전체 지우기</button>
-              </div>
-            </div>
-          </div>
-          <div id="refUpload" class="refupload" hidden>
-            <label class="filebtn">PNG·JPG 한 장 고르기<input type="file" id="refFile" accept="image/png,image/jpeg"></label>
-            <p class="hint">정사각형으로 줄여(최대 1024px) 보내요. 내가 그린 그림·내가 만든 그림만.</p>
-          </div>
-          <div id="refPreview" class="refpreview" hidden>
-            <img id="refThumb" alt="레퍼런스 미리보기">
-            <div><b>이 그림을 레퍼런스로 써요</b><br><span id="refLabel" class="hint"></span><br>
-              <button type="button" id="refRemove">레퍼런스 빼기</button></div>
-          </div>
-        </details>
-        <button id="btnBase" class="primary">캐릭터 만들기</button>
-      </div>
-      <div>
-        <div class="stage checker" id="baseStage"><span class="ph">여기에 기준 캐릭터가 나와요</span></div>
-        <div class="row" id="reviseRow" hidden>
-          <input id="revision" maxlength="120" placeholder="한 줄로 고치기 — 예: 눈을 더 크게">
-          <button id="btnRevise">고쳐서 다시 뽑기</button>
-        </div>
-        <p class="hint" id="baseNote"></p>
-      </div>
-    </div>
-  </section>
-
-  <!-- ② 감정·포즈 3종 -->
-  <section class="step" id="step2" aria-disabled="true">
-    <h2><span class="num">2</span> 같은 캐릭터로 표정·포즈 3종</h2>
-    <p class="hint">기준 캐릭터를 참조로 넣고 «캐릭터는 그대로, 표정·포즈만 바꿔»라고 요청해요. 3개를 골라 주세요.</p>
-    <div id="emotions" class="chips"></div>
-    <button id="btnPoses" class="primary">3종 만들기</button>
-    <div id="poses" class="poses"></div>
-  </section>
-
-  <!-- ③ 움직이는 이모티콘 -->
-  <section class="step" id="step3" aria-disabled="true">
-    <h2><span class="num">3</span> 움직이는 이모티콘 (GIF)</h2>
-    <p class="hint">위 3장 중 <b>2장</b>을 눌러 고르세요. 두 장을 번갈아 보여 주며 통통 튀고 살짝 기울여요.</p>
-    <div class="opts">
-      <label><input type="checkbox" id="optBounce" checked> 통통 튀기</label>
-      <label><input type="checkbox" id="optTilt" checked> 살짝 기울이기</label>
-      <label>속도 <select id="optSpeed"><option value="90">느리게</option><option value="70" selected>보통</option><option value="50">빠르게</option></select></label>
-      <label><input type="checkbox" id="optBadge" checked> 그림에 «AI 생성» 배지</label>
-    </div>
-    <button id="btnGif" class="primary">GIF 만들기</button>
-    <div class="gifout">
-      <div class="stage small checker" id="gifStage"><span class="ph">GIF 미리보기</span></div>
-      <p class="hint" id="gifInfo"></p>
-    </div>
-  </section>
-
-  <!-- ④ 내려받기 -->
-  <section class="step" id="step4" aria-disabled="true">
-    <h2><span class="num">4</span> 내려받기</h2>
-    <div id="downloads" class="downloads"></div>
-    <p class="hint">메신저에서는 내려받은 PNG·GIF 를 <b>사진(앨범)으로 보내기</b>로 쓰세요.
-      (카카오 이모티콘 스튜디오는 현재 생성형 AI 이모티콘 제안을 제한하므로, 판매용 제출이 아니라 개인 대화용입니다.)</p>
-  </section>
-</main>
-
-<div id="busy" class="busy" hidden><div class="spinner"></div><p id="busyText">만드는 중…</p></div>
-<div id="toast" class="toast" hidden></div>
-<footer>AI 해커톤 예선 데모 · 결과물은 AI 생성 이미지입니다</footer>
+  <div class="toast" id="toast" role="alert" hidden></div>
+</div>
 <script type="module" src="app.js"></script>
 </body>
 </html>
