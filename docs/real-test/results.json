@@ -6,20 +6,23 @@
     "id": "gemini",
     "demo": false
   },
-  "status": "blocked_billing",
-  "stoppedAt": {
+  "status": "done",
+  "previousRun": {
+    "status": "blocked_billing",
     "call": 1,
-    "set": "A",
-    "action": "base",
     "httpStatus": 402,
-    "seconds": 0.33,
-    "message": "Your prepayment credits are depleted. Please go to AI Studio at https://ai.studio/projects to manage your project and billing."
+    "note": "충전 전 시도. 이번 실행 전 calls.json 에 남아 있던 1회"
   },
-  "imageCallsUsed": 1,
+  "imageCallsUsed": {
+    "thisRun": 16,
+    "includingPrevious402": 17
+  },
   "imageCallBudget": 20,
   "cost": {
-    "usd": 0,
-    "basis": "402 응답에는 이미지·사용량 정보 없음. 생성되지 않았으므로 과금 없음으로 봄(추정). 계획했던 12장 예상: 1K 출력 1120토큰 × $30/1M = 장당 약 $0.0336 → 12장 약 $0.40 + 입력 소액 (가격표 단가 추정, docs/SOURCES.md)"
+    "usdConfirmed": 0.567,
+    "thoughtTokens": 28913,
+    "usdThoughtWorstCase": 0.867,
+    "basis": "응답 usage 토큰(실제) × 가격표 단가(docs/SOURCES.md: 입력 $1.50/1M, 이미지 출력 $30/1M). 생각(thought) 토큰 28,913 개는 단가를 우리 문서에서 확인 못 함 → 이미지 출력 단가 $30/1M 로 잡은 최악값을 따로 적음. 16장 합계 $0.57 ~ $1.43."
   },
   "criteria": {
     "perSetPass": "4장 중 3장 이상 기준과 같은 캐릭터",
@@ -58,18 +61,164 @@
           "surprise"
         ]
       },
-      "generated": 0,
-      "sameCharacter": null,
+      "generated": 4,
+      "sameCharacter": "4/4",
+      "pass": true,
       "checks": {
-        "kind": null,
-        "bodyColorDist": null,
-        "accessory": null,
-        "aspectDiffPct": null,
-        "transparent": null
+        "kind": "곰 4/4",
+        "bodyColorDistMax": 2.2,
+        "bodyColorDistToPickedMax": 4.7,
+        "accessory": "모자 4/4 (요청은 small round hat, 그림은 노란 야구모자 — 4장 모두 같은 모자)",
+        "aspectDiffPctMaxAbs": 19.4,
+        "transparent": "4/4 (네 모서리 알파 0, RGBA)"
       },
       "timing": {
-        "baseSec": null,
-        "pose3Sec": null
+        "baseSec": 16.6,
+        "pose3Sec": 26
+      },
+      "images": [
+        {
+          "file": "0_base.png",
+          "size": "1024x1024",
+          "colorType": 6,
+          "bodyRGB": [
+            162,
+            229,
+            211
+          ],
+          "colorDistToBase": 0,
+          "colorDistToPicked": 4.7,
+          "aspect": 0.671,
+          "aspectDiffPct": 0,
+          "bbox": {
+            "x0": 217,
+            "y0": 75,
+            "w": 590,
+            "h": 879
+          },
+          "corners": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "cornersTransparent": true,
+          "cornerRGB": [
+            169,
+            173,
+            163
+          ],
+          "transparentPct": 63.5,
+          "nearTransparentPct": 63.6
+        },
+        {
+          "file": "1_joy.png",
+          "size": "1024x1024",
+          "colorType": 6,
+          "bodyRGB": [
+            160,
+            230,
+            211
+          ],
+          "colorDistToBase": 2.2,
+          "colorDistToPicked": 3.6,
+          "aspect": 0.714,
+          "aspectDiffPct": 6.4,
+          "bbox": {
+            "x0": 198,
+            "y0": 75,
+            "w": 628,
+            "h": 879
+          },
+          "corners": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "cornersTransparent": true,
+          "cornerRGB": [
+            160,
+            161,
+            152
+          ],
+          "transparentPct": 62.6,
+          "nearTransparentPct": 63.1
+        },
+        {
+          "file": "2_sad.png",
+          "size": "1024x1024",
+          "colorType": 6,
+          "bodyRGB": [
+            161,
+            230,
+            212
+          ],
+          "colorDistToBase": 1.7,
+          "colorDistToPicked": 3,
+          "aspect": 0.671,
+          "aspectDiffPct": 0,
+          "bbox": {
+            "x0": 217,
+            "y0": 75,
+            "w": 590,
+            "h": 879
+          },
+          "corners": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "cornersTransparent": true,
+          "cornerRGB": [
+            141,
+            140,
+            135
+          ],
+          "transparentPct": 64.1,
+          "nearTransparentPct": 64.4
+        },
+        {
+          "file": "3_surprise.png",
+          "size": "1024x1024",
+          "colorType": 6,
+          "bodyRGB": [
+            161,
+            230,
+            211
+          ],
+          "colorDistToBase": 1.4,
+          "colorDistToPicked": 3.7,
+          "aspect": 0.801,
+          "aspectDiffPct": 19.4,
+          "bbox": {
+            "x0": 187,
+            "y0": 75,
+            "w": 704,
+            "h": 879
+          },
+          "corners": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "cornersTransparent": true,
+          "cornerRGB": [
+            148,
+            146,
+            147
+          ],
+          "transparentPct": 61.9,
+          "nearTransparentPct": 62
+        }
+      ],
+      "usage": {
+        "inputTokens": 4293,
+        "imageOutputTokens": 4480,
+        "thoughtTokens": 5590,
+        "usdInputPlusImage": 0.1408
       }
     },
     "B": {
@@ -106,18 +255,164 @@
           "surprise"
         ]
       },
-      "generated": 0,
-      "sameCharacter": null,
+      "generated": 4,
+      "sameCharacter": "4/4",
+      "pass": true,
       "checks": {
-        "kind": null,
-        "bodyColorDist": null,
-        "accessory": null,
-        "aspectDiffPct": null,
-        "transparent": null
+        "kind": "고양이 4/4",
+        "bodyColorDistMax": 1.7,
+        "bodyColorDistToPickedMax": 7.1,
+        "accessory": "리본 4/4 · 안경 4/4",
+        "aspectDiffPctMaxAbs": 6.3,
+        "transparent": "4/4 (네 모서리 알파 0, RGBA)"
       },
       "timing": {
-        "baseSec": null,
-        "pose3Sec": null
+        "baseSec": 11.5,
+        "pose3Sec": 16
+      },
+      "images": [
+        {
+          "file": "0_base.png",
+          "size": "1024x1024",
+          "colorType": 6,
+          "bodyRGB": [
+            254,
+            189,
+            203
+          ],
+          "colorDistToBase": 0,
+          "colorDistToPicked": 7.1,
+          "aspect": 0.773,
+          "aspectDiffPct": 0,
+          "bbox": {
+            "x0": 187,
+            "y0": 104,
+            "w": 650,
+            "h": 841
+          },
+          "corners": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "cornersTransparent": true,
+          "cornerRGB": [
+            153,
+            152,
+            143
+          ],
+          "transparentPct": 63.3,
+          "nearTransparentPct": 63.6
+        },
+        {
+          "file": "1_joy.png",
+          "size": "1024x1024",
+          "colorType": 6,
+          "bodyRGB": [
+            255,
+            188,
+            204
+          ],
+          "colorDistToBase": 1.7,
+          "colorDistToPicked": 6.1,
+          "aspect": 0.791,
+          "aspectDiffPct": 2.3,
+          "bbox": {
+            "x0": 187,
+            "y0": 104,
+            "w": 665,
+            "h": 841
+          },
+          "corners": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "cornersTransparent": true,
+          "cornerRGB": [
+            159,
+            157,
+            146
+          ],
+          "transparentPct": 63.6,
+          "nearTransparentPct": 63.8
+        },
+        {
+          "file": "2_sad.png",
+          "size": "1024x1024",
+          "colorType": 6,
+          "bodyRGB": [
+            255,
+            188,
+            203
+          ],
+          "colorDistToBase": 1.4,
+          "colorDistToPicked": 6,
+          "aspect": 0.779,
+          "aspectDiffPct": 0.8,
+          "bbox": {
+            "x0": 187,
+            "y0": 104,
+            "w": 655,
+            "h": 841
+          },
+          "corners": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "cornersTransparent": true,
+          "cornerRGB": [
+            150,
+            150,
+            144
+          ],
+          "transparentPct": 64.6,
+          "nearTransparentPct": 64.7
+        },
+        {
+          "file": "3_surprise.png",
+          "size": "1024x1024",
+          "colorType": 6,
+          "bodyRGB": [
+            255,
+            188,
+            204
+          ],
+          "colorDistToBase": 1.7,
+          "colorDistToPicked": 6.1,
+          "aspect": 0.822,
+          "aspectDiffPct": 6.3,
+          "bbox": {
+            "x0": 187,
+            "y0": 104,
+            "w": 691,
+            "h": 841
+          },
+          "corners": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "cornersTransparent": true,
+          "cornerRGB": [
+            155,
+            153,
+            144
+          ],
+          "transparentPct": 62.7,
+          "nearTransparentPct": 62.9
+        }
+      ],
+      "usage": {
+        "inputTokens": 4296,
+        "imageOutputTokens": 4480,
+        "thoughtTokens": 3594,
+        "usdInputPlusImage": 0.1408
       }
     },
     "C": {
@@ -150,24 +445,330 @@
           "surprise"
         ]
       },
-      "generated": 0,
-      "sameCharacter": null,
+      "generated": 4,
+      "sameCharacter": "4/4",
+      "pass": true,
       "checks": {
-        "kind": null,
-        "bodyColorDist": null,
-        "accessory": null,
-        "aspectDiffPct": null,
-        "transparent": null
+        "kind": "낙서 모양(노란 동그란 몸·짧은 귀 둘·점 눈) 4/4",
+        "bodyColorDistMax": 4.1,
+        "bodyColorDistToPickedMax": 5.8,
+        "accessory": "없음 → 4장 모두 장식 안 붙음",
+        "aspectDiffPctMaxAbs": 5.2,
+        "transparent": "4/4 (네 모서리 알파 0, RGBA)"
       },
       "timing": {
-        "baseSec": null,
-        "pose3Sec": null
+        "baseSec": 24.6,
+        "pose3Sec": 47.5
+      },
+      "images": [
+        {
+          "file": "0_base.png",
+          "size": "1024x1024",
+          "colorType": 6,
+          "bodyRGB": [
+            255,
+            223,
+            119
+          ],
+          "colorDistToBase": 0,
+          "colorDistToPicked": 3.2,
+          "aspect": 0.727,
+          "aspectDiffPct": 0,
+          "bbox": {
+            "x0": 205,
+            "y0": 108,
+            "w": 614,
+            "h": 845
+          },
+          "corners": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "cornersTransparent": true,
+          "cornerRGB": [
+            168,
+            167,
+            161
+          ],
+          "transparentPct": 64,
+          "nearTransparentPct": 64.6
+        },
+        {
+          "file": "1_joy.png",
+          "size": "1024x1024",
+          "colorType": 6,
+          "bodyRGB": [
+            255,
+            223,
+            115
+          ],
+          "colorDistToBase": 4,
+          "colorDistToPicked": 5.8,
+          "aspect": 0.727,
+          "aspectDiffPct": 0,
+          "bbox": {
+            "x0": 205,
+            "y0": 108,
+            "w": 614,
+            "h": 845
+          },
+          "corners": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "cornersTransparent": true,
+          "cornerRGB": [
+            164,
+            157,
+            152
+          ],
+          "transparentPct": 64.4,
+          "nearTransparentPct": 64.6
+        },
+        {
+          "file": "2_sad.png",
+          "size": "1024x1024",
+          "colorType": 6,
+          "bodyRGB": [
+            255,
+            223,
+            115
+          ],
+          "colorDistToBase": 4,
+          "colorDistToPicked": 5.8,
+          "aspect": 0.727,
+          "aspectDiffPct": 0,
+          "bbox": {
+            "x0": 205,
+            "y0": 108,
+            "w": 614,
+            "h": 845
+          },
+          "corners": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "cornersTransparent": true,
+          "cornerRGB": [
+            147,
+            147,
+            146
+          ],
+          "transparentPct": 64,
+          "nearTransparentPct": 64.8
+        },
+        {
+          "file": "3_surprise.png",
+          "size": "1024x1024",
+          "colorType": 6,
+          "bodyRGB": [
+            255,
+            224,
+            115
+          ],
+          "colorDistToBase": 4.1,
+          "colorDistToPicked": 5.4,
+          "aspect": 0.765,
+          "aspectDiffPct": 5.2,
+          "bbox": {
+            "x0": 205,
+            "y0": 107,
+            "w": 647,
+            "h": 846
+          },
+          "corners": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "cornersTransparent": true,
+          "cornerRGB": [
+            161,
+            160,
+            147
+          ],
+          "transparentPct": 63,
+          "nearTransparentPct": 63.8
+        }
+      ],
+      "usage": {
+        "inputTokens": 5494,
+        "imageOutputTokens": 4480,
+        "thoughtTokens": 9799,
+        "usdInputPlusImage": 0.1426
       }
     }
   },
+  "supplementary": {
+    "tag": "v1-repeat",
+    "set": "C",
+    "why": "C 표정 3장 47.5초가 1분 기준에 가까워 시간 흔들림을 한 번 더 봄 (판정에는 v1 만 씀)",
+    "sameCharacter": "4/4",
+    "timing": {
+      "baseSec": 25.4,
+      "pose3Sec": 43
+    },
+    "usage": {
+      "inputTokens": 5494,
+      "imageOutputTokens": 4480,
+      "thoughtTokens": 9930,
+      "usdInputPlusImage": 0.1426
+    },
+    "images": [
+      {
+        "file": "0_base.png",
+        "size": "1024x1024",
+        "colorType": 6,
+        "bodyRGB": [
+          255,
+          223,
+          118
+        ],
+        "colorDistToBase": 0,
+        "colorDistToPicked": 3.6,
+        "aspect": 0.75,
+        "aspectDiffPct": 0,
+        "bbox": {
+          "x0": 230,
+          "y0": 197,
+          "w": 564,
+          "h": 752
+        },
+        "corners": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "cornersTransparent": true,
+        "cornerRGB": [
+          192,
+          192,
+          181
+        ],
+        "transparentPct": 67,
+        "nearTransparentPct": 70.2
+      },
+      {
+        "file": "1_joy.png",
+        "size": "1024x1024",
+        "colorType": 6,
+        "bodyRGB": [
+          255,
+          223,
+          117
+        ],
+        "colorDistToBase": 1,
+        "colorDistToPicked": 4.2,
+        "aspect": 0.75,
+        "aspectDiffPct": 0,
+        "bbox": {
+          "x0": 230,
+          "y0": 197,
+          "w": 564,
+          "h": 752
+        },
+        "corners": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "cornersTransparent": true,
+        "cornerRGB": [
+          121,
+          123,
+          120
+        ],
+        "transparentPct": 69.1,
+        "nearTransparentPct": 69.2
+      },
+      {
+        "file": "2_sad.png",
+        "size": "1024x1024",
+        "colorType": 6,
+        "bodyRGB": [
+          255,
+          223,
+          115
+        ],
+        "colorDistToBase": 3,
+        "colorDistToPicked": 5.8,
+        "aspect": 0.75,
+        "aspectDiffPct": 0,
+        "bbox": {
+          "x0": 230,
+          "y0": 197,
+          "w": 564,
+          "h": 752
+        },
+        "corners": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "cornersTransparent": true,
+        "cornerRGB": [
+          149,
+          151,
+          142
+        ],
+        "transparentPct": 70.1,
+        "nearTransparentPct": 70.2
+      },
+      {
+        "file": "3_surprise.png",
+        "size": "1024x1024",
+        "colorType": 6,
+        "bodyRGB": [
+          255,
+          223,
+          114
+        ],
+        "colorDistToBase": 4,
+        "colorDistToPicked": 6.7,
+        "aspect": 0.866,
+        "aspectDiffPct": 15.5,
+        "bbox": {
+          "x0": 230,
+          "y0": 197,
+          "w": 651,
+          "h": 752
+        },
+        "corners": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "cornersTransparent": true,
+        "cornerRGB": [
+          152,
+          151,
+          150
+        ],
+        "transparentPct": 67.6,
+        "nearTransparentPct": 68
+      }
+    ]
+  },
+  "changes": {
+    "prompts": "안 고침 — 3세트 모두 4/4",
+    "transparentPostprocess": "안 넣음 — 16장 모두 모서리 알파 0 (Gemini native alpha)",
+    "tool": "tools/real-test.js analyze: 시간을 그 세트·동작의 마지막 성공 호출에서 가져오게 고침(전에는 첫 호출=402 의 0.3초를 잡음)"
+  },
   "verdict": {
-    "demoSwitch": "권고",
-    "reason": "일관성 기준으로 판정한 것이 아님 — 실제 모드 첫 호출이 결제(402, 선불 크레딧 소진)로 막혀 실제 모드가 지금은 아예 동작하지 않음. 크레딧 충전 전까지 데모 모드로 제출/시연."
+    "demoSwitch": "아님",
+    "result": "실제 AI 로 제출 가능",
+    "reason": "3세트 모두 4장 중 4장 일치, 표정 3장 합계 최대 47.5초(보조 실행 43.0초) < 60초"
   },
   "calls": [
     {
@@ -180,6 +781,494 @@
       "images": 1,
       "ok": false,
       "error": "이미지 API 오류 (402): Your prepayment credits are depleted. Please go to AI Studio at https://ai.studio/projects to manage your project and billing. Learn more at https://ai.google.dev/gemini-api/docs/billing#prepay. "
+    },
+    {
+      "n": 2,
+      "tag": "v1",
+      "set": "A",
+      "action": "base",
+      "status": 200,
+      "ms": 16580,
+      "images": 1,
+      "ok": true,
+      "mode": "gemini",
+      "model": "gemini-nano-banana-3",
+      "usage": {
+        "total_tokens": 3090,
+        "total_input_tokens": 322,
+        "input_tokens_by_modality": [
+          {
+            "modality": "text",
+            "tokens": 322
+          }
+        ],
+        "total_cached_tokens": 0,
+        "total_output_tokens": 1120,
+        "output_tokens_by_modality": [
+          {
+            "modality": "image",
+            "tokens": 1120
+          }
+        ],
+        "total_tool_use_tokens": 0,
+        "total_thought_tokens": 1648,
+        "initial_input_tokens": 322
+      }
+    },
+    {
+      "n": 3,
+      "tag": "v1",
+      "set": "A",
+      "action": "pose×3",
+      "status": 200,
+      "ms": 25988,
+      "images": 3,
+      "ok": 3,
+      "usage": [
+        {
+          "total_tokens": 4602,
+          "total_input_tokens": 1323,
+          "input_tokens_by_modality": [
+            {
+              "modality": "text",
+              "tokens": 203
+            },
+            {
+              "modality": "image",
+              "tokens": 1120
+            }
+          ],
+          "total_cached_tokens": 0,
+          "total_output_tokens": 1120,
+          "output_tokens_by_modality": [
+            {
+              "modality": "image",
+              "tokens": 1120
+            }
+          ],
+          "total_tool_use_tokens": 0,
+          "total_thought_tokens": 2159,
+          "initial_input_tokens": 1323
+        },
+        {
+          "total_tokens": 3534,
+          "total_input_tokens": 1320,
+          "input_tokens_by_modality": [
+            {
+              "modality": "image",
+              "tokens": 1120
+            },
+            {
+              "modality": "text",
+              "tokens": 200
+            }
+          ],
+          "total_cached_tokens": 0,
+          "total_output_tokens": 1120,
+          "output_tokens_by_modality": [
+            {
+              "modality": "image",
+              "tokens": 1120
+            }
+          ],
+          "total_tool_use_tokens": 0,
+          "total_thought_tokens": 1094,
+          "initial_input_tokens": 1320
+        },
+        {
+          "total_tokens": 3137,
+          "total_input_tokens": 1328,
+          "input_tokens_by_modality": [
+            {
+              "modality": "text",
+              "tokens": 208
+            },
+            {
+              "modality": "image",
+              "tokens": 1120
+            }
+          ],
+          "total_cached_tokens": 0,
+          "total_output_tokens": 1120,
+          "output_tokens_by_modality": [
+            {
+              "modality": "image",
+              "tokens": 1120
+            }
+          ],
+          "total_tool_use_tokens": 0,
+          "total_thought_tokens": 689,
+          "initial_input_tokens": 1328
+        }
+      ]
+    },
+    {
+      "n": 4,
+      "tag": "v1",
+      "set": "B",
+      "action": "base",
+      "status": 200,
+      "ms": 11501,
+      "images": 1,
+      "ok": true,
+      "mode": "gemini",
+      "model": "gemini-nano-banana-3",
+      "usage": {
+        "total_tokens": 2214,
+        "total_input_tokens": 325,
+        "input_tokens_by_modality": [
+          {
+            "modality": "text",
+            "tokens": 325
+          }
+        ],
+        "total_cached_tokens": 0,
+        "total_output_tokens": 1120,
+        "output_tokens_by_modality": [
+          {
+            "modality": "image",
+            "tokens": 1120
+          }
+        ],
+        "total_tool_use_tokens": 0,
+        "total_thought_tokens": 769,
+        "initial_input_tokens": 325
+      }
+    },
+    {
+      "n": 5,
+      "tag": "v1",
+      "set": "B",
+      "action": "pose×3",
+      "status": 200,
+      "ms": 15984,
+      "images": 3,
+      "ok": 3,
+      "usage": [
+        {
+          "total_tokens": 3439,
+          "total_input_tokens": 1323,
+          "input_tokens_by_modality": [
+            {
+              "modality": "image",
+              "tokens": 1120
+            },
+            {
+              "modality": "text",
+              "tokens": 203
+            }
+          ],
+          "total_cached_tokens": 0,
+          "total_output_tokens": 1120,
+          "output_tokens_by_modality": [
+            {
+              "modality": "image",
+              "tokens": 1120
+            }
+          ],
+          "total_tool_use_tokens": 0,
+          "total_thought_tokens": 996,
+          "initial_input_tokens": 1323
+        },
+        {
+          "total_tokens": 3402,
+          "total_input_tokens": 1320,
+          "input_tokens_by_modality": [
+            {
+              "modality": "image",
+              "tokens": 1120
+            },
+            {
+              "modality": "text",
+              "tokens": 200
+            }
+          ],
+          "total_cached_tokens": 0,
+          "total_output_tokens": 1120,
+          "output_tokens_by_modality": [
+            {
+              "modality": "image",
+              "tokens": 1120
+            }
+          ],
+          "total_tool_use_tokens": 0,
+          "total_thought_tokens": 962,
+          "initial_input_tokens": 1320
+        },
+        {
+          "total_tokens": 3315,
+          "total_input_tokens": 1328,
+          "input_tokens_by_modality": [
+            {
+              "modality": "image",
+              "tokens": 1120
+            },
+            {
+              "modality": "text",
+              "tokens": 208
+            }
+          ],
+          "total_cached_tokens": 0,
+          "total_output_tokens": 1120,
+          "output_tokens_by_modality": [
+            {
+              "modality": "image",
+              "tokens": 1120
+            }
+          ],
+          "total_tool_use_tokens": 0,
+          "total_thought_tokens": 867,
+          "initial_input_tokens": 1328
+        }
+      ]
+    },
+    {
+      "n": 6,
+      "tag": "v1",
+      "set": "C",
+      "action": "base",
+      "status": 200,
+      "ms": 24551,
+      "images": 1,
+      "ok": true,
+      "mode": "gemini",
+      "model": "gemini-nano-banana-3",
+      "usage": {
+        "total_tokens": 4841,
+        "total_input_tokens": 1523,
+        "input_tokens_by_modality": [
+          {
+            "modality": "image",
+            "tokens": 1120
+          },
+          {
+            "modality": "text",
+            "tokens": 403
+          }
+        ],
+        "total_cached_tokens": 0,
+        "total_output_tokens": 1120,
+        "output_tokens_by_modality": [
+          {
+            "modality": "image",
+            "tokens": 1120
+          }
+        ],
+        "total_tool_use_tokens": 0,
+        "total_thought_tokens": 2198,
+        "initial_input_tokens": 1523
+      }
+    },
+    {
+      "n": 7,
+      "tag": "v1",
+      "set": "C",
+      "action": "pose×3",
+      "status": 200,
+      "ms": 47496,
+      "images": 3,
+      "ok": 3,
+      "usage": [
+        {
+          "total_tokens": 6669,
+          "total_input_tokens": 1323,
+          "input_tokens_by_modality": [
+            {
+              "modality": "text",
+              "tokens": 203
+            },
+            {
+              "modality": "image",
+              "tokens": 1120
+            }
+          ],
+          "total_cached_tokens": 0,
+          "total_output_tokens": 1120,
+          "output_tokens_by_modality": [
+            {
+              "modality": "image",
+              "tokens": 1120
+            }
+          ],
+          "total_tool_use_tokens": 0,
+          "total_thought_tokens": 4226,
+          "initial_input_tokens": 1323
+        },
+        {
+          "total_tokens": 3949,
+          "total_input_tokens": 1320,
+          "input_tokens_by_modality": [
+            {
+              "modality": "text",
+              "tokens": 200
+            },
+            {
+              "modality": "image",
+              "tokens": 1120
+            }
+          ],
+          "total_cached_tokens": 0,
+          "total_output_tokens": 1120,
+          "output_tokens_by_modality": [
+            {
+              "modality": "image",
+              "tokens": 1120
+            }
+          ],
+          "total_tool_use_tokens": 0,
+          "total_thought_tokens": 1509,
+          "initial_input_tokens": 1320
+        },
+        {
+          "total_tokens": 4314,
+          "total_input_tokens": 1328,
+          "input_tokens_by_modality": [
+            {
+              "modality": "image",
+              "tokens": 1120
+            },
+            {
+              "modality": "text",
+              "tokens": 208
+            }
+          ],
+          "total_cached_tokens": 0,
+          "total_output_tokens": 1120,
+          "output_tokens_by_modality": [
+            {
+              "modality": "image",
+              "tokens": 1120
+            }
+          ],
+          "total_tool_use_tokens": 0,
+          "total_thought_tokens": 1866,
+          "initial_input_tokens": 1328
+        }
+      ]
+    },
+    {
+      "n": 8,
+      "tag": "v1-repeat",
+      "set": "C",
+      "action": "base",
+      "status": 200,
+      "ms": 25389,
+      "images": 1,
+      "ok": true,
+      "mode": "gemini",
+      "model": "gemini-nano-banana-3",
+      "usage": {
+        "total_tokens": 4600,
+        "total_input_tokens": 1523,
+        "input_tokens_by_modality": [
+          {
+            "modality": "text",
+            "tokens": 403
+          },
+          {
+            "modality": "image",
+            "tokens": 1120
+          }
+        ],
+        "total_cached_tokens": 0,
+        "total_output_tokens": 1120,
+        "output_tokens_by_modality": [
+          {
+            "modality": "image",
+            "tokens": 1120
+          }
+        ],
+        "total_tool_use_tokens": 0,
+        "total_thought_tokens": 1957,
+        "initial_input_tokens": 1523
+      }
+    },
+    {
+      "n": 9,
+      "tag": "v1-repeat",
+      "set": "C",
+      "action": "pose×3",
+      "status": 200,
+      "ms": 43047,
+      "images": 3,
+      "ok": 3,
+      "usage": [
+        {
+          "total_tokens": 4986,
+          "total_input_tokens": 1323,
+          "input_tokens_by_modality": [
+            {
+              "modality": "text",
+              "tokens": 203
+            },
+            {
+              "modality": "image",
+              "tokens": 1120
+            }
+          ],
+          "total_cached_tokens": 0,
+          "total_output_tokens": 1120,
+          "output_tokens_by_modality": [
+            {
+              "modality": "image",
+              "tokens": 1120
+            }
+          ],
+          "total_tool_use_tokens": 0,
+          "total_thought_tokens": 2543,
+          "initial_input_tokens": 1323
+        },
+        {
+          "total_tokens": 4114,
+          "total_input_tokens": 1320,
+          "input_tokens_by_modality": [
+            {
+              "modality": "image",
+              "tokens": 1120
+            },
+            {
+              "modality": "text",
+              "tokens": 200
+            }
+          ],
+          "total_cached_tokens": 0,
+          "total_output_tokens": 1120,
+          "output_tokens_by_modality": [
+            {
+              "modality": "image",
+              "tokens": 1120
+            }
+          ],
+          "total_tool_use_tokens": 0,
+          "total_thought_tokens": 1674,
+          "initial_input_tokens": 1320
+        },
+        {
+          "total_tokens": 6204,
+          "total_input_tokens": 1328,
+          "input_tokens_by_modality": [
+            {
+              "modality": "image",
+              "tokens": 1120
+            },
+            {
+              "modality": "text",
+              "tokens": 208
+            }
+          ],
+          "total_cached_tokens": 0,
+          "total_output_tokens": 1120,
+          "output_tokens_by_modality": [
+            {
+              "modality": "image",
+              "tokens": 1120
+            }
+          ],
+          "total_tool_use_tokens": 0,
+          "total_thought_tokens": 3756,
+          "initial_input_tokens": 1328
+        }
+      ]
     }
   ]
 }

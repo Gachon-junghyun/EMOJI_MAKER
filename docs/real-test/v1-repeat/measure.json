@@ -1,0 +1,152 @@
+{
+  "tag": "v1-repeat",
+  "sets": {
+    "C": {
+      "name": "그림 레퍼런스·직접 쓰기 «말랑이»·노랑·귀여움·연인·없음",
+      "picked": "#ffe278",
+      "accessory": "없음",
+      "timing": {
+        "baseSec": 25.4,
+        "pose3Sec": 43
+      },
+      "images": [
+        {
+          "file": "0_base.png",
+          "size": "1024x1024",
+          "colorType": 6,
+          "bodyRGB": [
+            255,
+            223,
+            118
+          ],
+          "colorDistToBase": 0,
+          "colorDistToPicked": 3.6,
+          "aspect": 0.75,
+          "aspectDiffPct": 0,
+          "bbox": {
+            "x0": 230,
+            "y0": 197,
+            "w": 564,
+            "h": 752
+          },
+          "corners": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "cornersTransparent": true,
+          "cornerRGB": [
+            192,
+            192,
+            181
+          ],
+          "transparentPct": 67,
+          "nearTransparentPct": 70.2
+        },
+        {
+          "file": "1_joy.png",
+          "size": "1024x1024",
+          "colorType": 6,
+          "bodyRGB": [
+            255,
+            223,
+            117
+          ],
+          "colorDistToBase": 1,
+          "colorDistToPicked": 4.2,
+          "aspect": 0.75,
+          "aspectDiffPct": 0,
+          "bbox": {
+            "x0": 230,
+            "y0": 197,
+            "w": 564,
+            "h": 752
+          },
+          "corners": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "cornersTransparent": true,
+          "cornerRGB": [
+            121,
+            123,
+            120
+          ],
+          "transparentPct": 69.1,
+          "nearTransparentPct": 69.2
+        },
+        {
+          "file": "2_sad.png",
+          "size": "1024x1024",
+          "colorType": 6,
+          "bodyRGB": [
+            255,
+            223,
+            115
+          ],
+          "colorDistToBase": 3,
+          "colorDistToPicked": 5.8,
+          "aspect": 0.75,
+          "aspectDiffPct": 0,
+          "bbox": {
+            "x0": 230,
+            "y0": 197,
+            "w": 564,
+            "h": 752
+          },
+          "corners": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "cornersTransparent": true,
+          "cornerRGB": [
+            149,
+            151,
+            142
+          ],
+          "transparentPct": 70.1,
+          "nearTransparentPct": 70.2
+        },
+        {
+          "file": "3_surprise.png",
+          "size": "1024x1024",
+          "colorType": 6,
+          "bodyRGB": [
+            255,
+            223,
+            114
+          ],
+          "colorDistToBase": 4,
+          "colorDistToPicked": 6.7,
+          "aspect": 0.866,
+          "aspectDiffPct": 15.5,
+          "bbox": {
+            "x0": 230,
+            "y0": 197,
+            "w": 651,
+            "h": 752
+          },
+          "corners": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "cornersTransparent": true,
+          "cornerRGB": [
+            152,
+            151,
+            150
+          ],
+          "transparentPct": 67.6,
+          "nearTransparentPct": 68
+        }
+      ]
+    }
+  }
+}

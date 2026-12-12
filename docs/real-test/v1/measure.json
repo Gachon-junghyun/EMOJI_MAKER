@@ -1,0 +1,446 @@
+{
+  "tag": "v1",
+  "sets": {
+    "A": {
+      "name": "곰·민트·순둥·친구 단톡·모자",
+      "picked": "#a0e8d6",
+      "accessory": "모자",
+      "timing": {
+        "baseSec": 16.6,
+        "pose3Sec": 26
+      },
+      "images": [
+        {
+          "file": "0_base.png",
+          "size": "1024x1024",
+          "colorType": 6,
+          "bodyRGB": [
+            162,
+            229,
+            211
+          ],
+          "colorDistToBase": 0,
+          "colorDistToPicked": 4.7,
+          "aspect": 0.671,
+          "aspectDiffPct": 0,
+          "bbox": {
+            "x0": 217,
+            "y0": 75,
+            "w": 590,
+            "h": 879
+          },
+          "corners": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "cornersTransparent": true,
+          "cornerRGB": [
+            169,
+            173,
+            163
+          ],
+          "transparentPct": 63.5,
+          "nearTransparentPct": 63.6
+        },
+        {
+          "file": "1_joy.png",
+          "size": "1024x1024",
+          "colorType": 6,
+          "bodyRGB": [
+            160,
+            230,
+            211
+          ],
+          "colorDistToBase": 2.2,
+          "colorDistToPicked": 3.6,
+          "aspect": 0.714,
+          "aspectDiffPct": 6.4,
+          "bbox": {
+            "x0": 198,
+            "y0": 75,
+            "w": 628,
+            "h": 879
+          },
+          "corners": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "cornersTransparent": true,
+          "cornerRGB": [
+            160,
+            161,
+            152
+          ],
+          "transparentPct": 62.6,
+          "nearTransparentPct": 63.1
+        },
+        {
+          "file": "2_sad.png",
+          "size": "1024x1024",
+          "colorType": 6,
+          "bodyRGB": [
+            161,
+            230,
+            212
+          ],
+          "colorDistToBase": 1.7,
+          "colorDistToPicked": 3,
+          "aspect": 0.671,
+          "aspectDiffPct": 0,
+          "bbox": {
+            "x0": 217,
+            "y0": 75,
+            "w": 590,
+            "h": 879
+          },
+          "corners": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "cornersTransparent": true,
+          "cornerRGB": [
+            141,
+            140,
+            135
+          ],
+          "transparentPct": 64.1,
+          "nearTransparentPct": 64.4
+        },
+        {
+          "file": "3_surprise.png",
+          "size": "1024x1024",
+          "colorType": 6,
+          "bodyRGB": [
+            161,
+            230,
+            211
+          ],
+          "colorDistToBase": 1.4,
+          "colorDistToPicked": 3.7,
+          "aspect": 0.801,
+          "aspectDiffPct": 19.4,
+          "bbox": {
+            "x0": 187,
+            "y0": 75,
+            "w": 704,
+            "h": 879
+          },
+          "corners": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "cornersTransparent": true,
+          "cornerRGB": [
+            148,
+            146,
+            147
+          ],
+          "transparentPct": 61.9,
+          "nearTransparentPct": 62
+        }
+      ]
+    },
+    "B": {
+      "name": "고양이·분홍·엉뚱·회사 동료·리본+안경",
+      "picked": "#ffb6cb",
+      "accessory": "리본+안경",
+      "timing": {
+        "baseSec": 11.5,
+        "pose3Sec": 16
+      },
+      "images": [
+        {
+          "file": "0_base.png",
+          "size": "1024x1024",
+          "colorType": 6,
+          "bodyRGB": [
+            254,
+            189,
+            203
+          ],
+          "colorDistToBase": 0,
+          "colorDistToPicked": 7.1,
+          "aspect": 0.773,
+          "aspectDiffPct": 0,
+          "bbox": {
+            "x0": 187,
+            "y0": 104,
+            "w": 650,
+            "h": 841
+          },
+          "corners": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "cornersTransparent": true,
+          "cornerRGB": [
+            153,
+            152,
+            143
+          ],
+          "transparentPct": 63.3,
+          "nearTransparentPct": 63.6
+        },
+        {
+          "file": "1_joy.png",
+          "size": "1024x1024",
+          "colorType": 6,
+          "bodyRGB": [
+            255,
+            188,
+            204
+          ],
+          "colorDistToBase": 1.7,
+          "colorDistToPicked": 6.1,
+          "aspect": 0.791,
+          "aspectDiffPct": 2.3,
+          "bbox": {
+            "x0": 187,
+            "y0": 104,
+            "w": 665,
+            "h": 841
+          },
+          "corners": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "cornersTransparent": true,
+          "cornerRGB": [
+            159,
+            157,
+            146
+          ],
+          "transparentPct": 63.6,
+          "nearTransparentPct": 63.8
+        },
+        {
+          "file": "2_sad.png",
+          "size": "1024x1024",
+          "colorType": 6,
+          "bodyRGB": [
+            255,
+            188,
+            203
+          ],
+          "colorDistToBase": 1.4,
+          "colorDistToPicked": 6,
+          "aspect": 0.779,
+          "aspectDiffPct": 0.8,
+          "bbox": {
+            "x0": 187,
+            "y0": 104,
+            "w": 655,
+            "h": 841
+          },
+          "corners": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "cornersTransparent": true,
+          "cornerRGB": [
+            150,
+            150,
+            144
+          ],
+          "transparentPct": 64.6,
+          "nearTransparentPct": 64.7
+        },
+        {
+          "file": "3_surprise.png",
+          "size": "1024x1024",
+          "colorType": 6,
+          "bodyRGB": [
+            255,
+            188,
+            204
+          ],
+          "colorDistToBase": 1.7,
+          "colorDistToPicked": 6.1,
+          "aspect": 0.822,
+          "aspectDiffPct": 6.3,
+          "bbox": {
+            "x0": 187,
+            "y0": 104,
+            "w": 691,
+            "h": 841
+          },
+          "corners": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "cornersTransparent": true,
+          "cornerRGB": [
+            155,
+            153,
+            144
+          ],
+          "transparentPct": 62.7,
+          "nearTransparentPct": 62.9
+        }
+      ]
+    },
+    "C": {
+      "name": "그림 레퍼런스·직접 쓰기 «말랑이»·노랑·귀여움·연인·없음",
+      "picked": "#ffe278",
+      "accessory": "없음",
+      "timing": {
+        "baseSec": 24.6,
+        "pose3Sec": 47.5
+      },
+      "images": [
+        {
+          "file": "0_base.png",
+          "size": "1024x1024",
+          "colorType": 6,
+          "bodyRGB": [
+            255,
+            223,
+            119
+          ],
+          "colorDistToBase": 0,
+          "colorDistToPicked": 3.2,
+          "aspect": 0.727,
+          "aspectDiffPct": 0,
+          "bbox": {
+            "x0": 205,
+            "y0": 108,
+            "w": 614,
+            "h": 845
+          },
+          "corners": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "cornersTransparent": true,
+          "cornerRGB": [
+            168,
+            167,
+            161
+          ],
+          "transparentPct": 64,
+          "nearTransparentPct": 64.6
+        },
+        {
+          "file": "1_joy.png",
+          "size": "1024x1024",
+          "colorType": 6,
+          "bodyRGB": [
+            255,
+            223,
+            115
+          ],
+          "colorDistToBase": 4,
+          "colorDistToPicked": 5.8,
+          "aspect": 0.727,
+          "aspectDiffPct": 0,
+          "bbox": {
+            "x0": 205,
+            "y0": 108,
+            "w": 614,
+            "h": 845
+          },
+          "corners": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "cornersTransparent": true,
+          "cornerRGB": [
+            164,
+            157,
+            152
+          ],
+          "transparentPct": 64.4,
+          "nearTransparentPct": 64.6
+        },
+        {
+          "file": "2_sad.png",
+          "size": "1024x1024",
+          "colorType": 6,
+          "bodyRGB": [
+            255,
+            223,
+            115
+          ],
+          "colorDistToBase": 4,
+          "colorDistToPicked": 5.8,
+          "aspect": 0.727,
+          "aspectDiffPct": 0,
+          "bbox": {
+            "x0": 205,
+            "y0": 108,
+            "w": 614,
+            "h": 845
+          },
+          "corners": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "cornersTransparent": true,
+          "cornerRGB": [
+            147,
+            147,
+            146
+          ],
+          "transparentPct": 64,
+          "nearTransparentPct": 64.8
+        },
+        {
+          "file": "3_surprise.png",
+          "size": "1024x1024",
+          "colorType": 6,
+          "bodyRGB": [
+            255,
+            224,
+            115
+          ],
+          "colorDistToBase": 4.1,
+          "colorDistToPicked": 5.4,
+          "aspect": 0.765,
+          "aspectDiffPct": 5.2,
+          "bbox": {
+            "x0": 205,
+            "y0": 107,
+            "w": 647,
+            "h": 846
+          },
+          "corners": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "cornersTransparent": true,
+          "cornerRGB": [
+            161,
+            160,
+            147
+          ],
+          "transparentPct": 63,
+          "nearTransparentPct": 63.8
+        }
+      ]
+    }
+  }
+}

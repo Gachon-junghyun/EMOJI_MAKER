@@ -212,10 +212,12 @@ function analyze() {
       };
     });
     composite(files, path.join(OUTDIR, TAG, `${id}_compare.png`));
-    const cs = calls.filter((c) => c.tag === TAG && c.set === id);
+    // 지금 폴더의 그림을 만든 호출 = 그 세트·동작의 마지막 성공 호출 (앞의 402 같은 실패는 빼고)
+    const cs = calls.filter((c) => c.tag === TAG && c.set === id && c.status === 200);
+    const last = (a) => { const c = cs.filter((x) => x.action === a).pop(); return c ? +(c.ms / 1000).toFixed(1) : null; };
     res.sets[id] = {
       name: set.name, picked: set.target, accessory: set.accessory,
-      timing: { baseSec: cs.find((c) => c.action === 'base') ? +(cs.find((c) => c.action === 'base').ms / 1000).toFixed(1) : null, pose3Sec: cs.find((c) => c.action === 'pose×3') ? +(cs.find((c) => c.action === 'pose×3').ms / 1000).toFixed(1) : null },
+      timing: { baseSec: last('base'), pose3Sec: last('pose×3') },
       images: rows,
     };
   }

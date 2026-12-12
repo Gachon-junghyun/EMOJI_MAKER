@@ -9,5 +9,493 @@
     "images": 1,
     "ok": false,
     "error": "이미지 API 오류 (402): Your prepayment credits are depleted. Please go to AI Studio at https://ai.studio/projects to manage your project and billing. Learn more at https://ai.google.dev/gemini-api/docs/billing#prepay. "
+  },
+  {
+    "n": 2,
+    "tag": "v1",
+    "set": "A",
+    "action": "base",
+    "status": 200,
+    "ms": 16580,
+    "images": 1,
+    "ok": true,
+    "mode": "gemini",
+    "model": "gemini-nano-banana-3",
+    "usage": {
+      "total_tokens": 3090,
+      "total_input_tokens": 322,
+      "input_tokens_by_modality": [
+        {
+          "modality": "text",
+          "tokens": 322
+        }
+      ],
+      "total_cached_tokens": 0,
+      "total_output_tokens": 1120,
+      "output_tokens_by_modality": [
+        {
+          "modality": "image",
+          "tokens": 1120
+        }
+      ],
+      "total_tool_use_tokens": 0,
+      "total_thought_tokens": 1648,
+      "initial_input_tokens": 322
+    }
+  },
+  {
+    "n": 3,
+    "tag": "v1",
+    "set": "A",
+    "action": "pose×3",
+    "status": 200,
+    "ms": 25988,
+    "images": 3,
+    "ok": 3,
+    "usage": [
+      {
+        "total_tokens": 4602,
+        "total_input_tokens": 1323,
+        "input_tokens_by_modality": [
+          {
+            "modality": "text",
+            "tokens": 203
+          },
+          {
+            "modality": "image",
+            "tokens": 1120
+          }
+        ],
+        "total_cached_tokens": 0,
+        "total_output_tokens": 1120,
+        "output_tokens_by_modality": [
+          {
+            "modality": "image",
+            "tokens": 1120
+          }
+        ],
+        "total_tool_use_tokens": 0,
+        "total_thought_tokens": 2159,
+        "initial_input_tokens": 1323
+      },
+      {
+        "total_tokens": 3534,
+        "total_input_tokens": 1320,
+        "input_tokens_by_modality": [
+          {
+            "modality": "image",
+            "tokens": 1120
+          },
+          {
+            "modality": "text",
+            "tokens": 200
+          }
+        ],
+        "total_cached_tokens": 0,
+        "total_output_tokens": 1120,
+        "output_tokens_by_modality": [
+          {
+            "modality": "image",
+            "tokens": 1120
+          }
+        ],
+        "total_tool_use_tokens": 0,
+        "total_thought_tokens": 1094,
+        "initial_input_tokens": 1320
+      },
+      {
+        "total_tokens": 3137,
+        "total_input_tokens": 1328,
+        "input_tokens_by_modality": [
+          {
+            "modality": "text",
+            "tokens": 208
+          },
+          {
+            "modality": "image",
+            "tokens": 1120
+          }
+        ],
+        "total_cached_tokens": 0,
+        "total_output_tokens": 1120,
+        "output_tokens_by_modality": [
+          {
+            "modality": "image",
+            "tokens": 1120
+          }
+        ],
+        "total_tool_use_tokens": 0,
+        "total_thought_tokens": 689,
+        "initial_input_tokens": 1328
+      }
+    ]
+  },
+  {
+    "n": 4,
+    "tag": "v1",
+    "set": "B",
+    "action": "base",
+    "status": 200,
+    "ms": 11501,
+    "images": 1,
+    "ok": true,
+    "mode": "gemini",
+    "model": "gemini-nano-banana-3",
+    "usage": {
+      "total_tokens": 2214,
+      "total_input_tokens": 325,
+      "input_tokens_by_modality": [
+        {
+          "modality": "text",
+          "tokens": 325
+        }
+      ],
+      "total_cached_tokens": 0,
+      "total_output_tokens": 1120,
+      "output_tokens_by_modality": [
+        {
+          "modality": "image",
+          "tokens": 1120
+        }
+      ],
+      "total_tool_use_tokens": 0,
+      "total_thought_tokens": 769,
+      "initial_input_tokens": 325
+    }
+  },
+  {
+    "n": 5,
+    "tag": "v1",
+    "set": "B",
+    "action": "pose×3",
+    "status": 200,
+    "ms": 15984,
+    "images": 3,
+    "ok": 3,
+    "usage": [
+      {
+        "total_tokens": 3439,
+        "total_input_tokens": 1323,
+        "input_tokens_by_modality": [
+          {
+            "modality": "image",
+            "tokens": 1120
+          },
+          {
+            "modality": "text",
+            "tokens": 203
+          }
+        ],
+        "total_cached_tokens": 0,
+        "total_output_tokens": 1120,
+        "output_tokens_by_modality": [
+          {
+            "modality": "image",
+            "tokens": 1120
+          }
+        ],
+        "total_tool_use_tokens": 0,
+        "total_thought_tokens": 996,
+        "initial_input_tokens": 1323
+      },
+      {
+        "total_tokens": 3402,
+        "total_input_tokens": 1320,
+        "input_tokens_by_modality": [
+          {
+            "modality": "image",
+            "tokens": 1120
+          },
+          {
+            "modality": "text",
+            "tokens": 200
+          }
+        ],
+        "total_cached_tokens": 0,
+        "total_output_tokens": 1120,
+        "output_tokens_by_modality": [
+          {
+            "modality": "image",
+            "tokens": 1120
+          }
+        ],
+        "total_tool_use_tokens": 0,
+        "total_thought_tokens": 962,
+        "initial_input_tokens": 1320
+      },
+      {
+        "total_tokens": 3315,
+        "total_input_tokens": 1328,
+        "input_tokens_by_modality": [
+          {
+            "modality": "image",
+            "tokens": 1120
+          },
+          {
+            "modality": "text",
+            "tokens": 208
+          }
+        ],
+        "total_cached_tokens": 0,
+        "total_output_tokens": 1120,
+        "output_tokens_by_modality": [
+          {
+            "modality": "image",
+            "tokens": 1120
+          }
+        ],
+        "total_tool_use_tokens": 0,
+        "total_thought_tokens": 867,
+        "initial_input_tokens": 1328
+      }
+    ]
+  },
+  {
+    "n": 6,
+    "tag": "v1",
+    "set": "C",
+    "action": "base",
+    "status": 200,
+    "ms": 24551,
+    "images": 1,
+    "ok": true,
+    "mode": "gemini",
+    "model": "gemini-nano-banana-3",
+    "usage": {
+      "total_tokens": 4841,
+      "total_input_tokens": 1523,
+      "input_tokens_by_modality": [
+        {
+          "modality": "image",
+          "tokens": 1120
+        },
+        {
+          "modality": "text",
+          "tokens": 403
+        }
+      ],
+      "total_cached_tokens": 0,
+      "total_output_tokens": 1120,
+      "output_tokens_by_modality": [
+        {
+          "modality": "image",
+          "tokens": 1120
+        }
+      ],
+      "total_tool_use_tokens": 0,
+      "total_thought_tokens": 2198,
+      "initial_input_tokens": 1523
+    }
+  },
+  {
+    "n": 7,
+    "tag": "v1",
+    "set": "C",
+    "action": "pose×3",
+    "status": 200,
+    "ms": 47496,
+    "images": 3,
+    "ok": 3,
+    "usage": [
+      {
+        "total_tokens": 6669,
+        "total_input_tokens": 1323,
+        "input_tokens_by_modality": [
+          {
+            "modality": "text",
+            "tokens": 203
+          },
+          {
+            "modality": "image",
+            "tokens": 1120
+          }
+        ],
+        "total_cached_tokens": 0,
+        "total_output_tokens": 1120,
+        "output_tokens_by_modality": [
+          {
+            "modality": "image",
+            "tokens": 1120
+          }
+        ],
+        "total_tool_use_tokens": 0,
+        "total_thought_tokens": 4226,
+        "initial_input_tokens": 1323
+      },
+      {
+        "total_tokens": 3949,
+        "total_input_tokens": 1320,
+        "input_tokens_by_modality": [
+          {
+            "modality": "text",
+            "tokens": 200
+          },
+          {
+            "modality": "image",
+            "tokens": 1120
+          }
+        ],
+        "total_cached_tokens": 0,
+        "total_output_tokens": 1120,
+        "output_tokens_by_modality": [
+          {
+            "modality": "image",
+            "tokens": 1120
+          }
+        ],
+        "total_tool_use_tokens": 0,
+        "total_thought_tokens": 1509,
+        "initial_input_tokens": 1320
+      },
+      {
+        "total_tokens": 4314,
+        "total_input_tokens": 1328,
+        "input_tokens_by_modality": [
+          {
+            "modality": "image",
+            "tokens": 1120
+          },
+          {
+            "modality": "text",
+            "tokens": 208
+          }
+        ],
+        "total_cached_tokens": 0,
+        "total_output_tokens": 1120,
+        "output_tokens_by_modality": [
+          {
+            "modality": "image",
+            "tokens": 1120
+          }
+        ],
+        "total_tool_use_tokens": 0,
+        "total_thought_tokens": 1866,
+        "initial_input_tokens": 1328
+      }
+    ]
+  },
+  {
+    "n": 8,
+    "tag": "v1-repeat",
+    "set": "C",
+    "action": "base",
+    "status": 200,
+    "ms": 25389,
+    "images": 1,
+    "ok": true,
+    "mode": "gemini",
+    "model": "gemini-nano-banana-3",
+    "usage": {
+      "total_tokens": 4600,
+      "total_input_tokens": 1523,
+      "input_tokens_by_modality": [
+        {
+          "modality": "text",
+          "tokens": 403
+        },
+        {
+          "modality": "image",
+          "tokens": 1120
+        }
+      ],
+      "total_cached_tokens": 0,
+      "total_output_tokens": 1120,
+      "output_tokens_by_modality": [
+        {
+          "modality": "image",
+          "tokens": 1120
+        }
+      ],
+      "total_tool_use_tokens": 0,
+      "total_thought_tokens": 1957,
+      "initial_input_tokens": 1523
+    }
+  },
+  {
+    "n": 9,
+    "tag": "v1-repeat",
+    "set": "C",
+    "action": "pose×3",
+    "status": 200,
+    "ms": 43047,
+    "images": 3,
+    "ok": 3,
+    "usage": [
+      {
+        "total_tokens": 4986,
+        "total_input_tokens": 1323,
+        "input_tokens_by_modality": [
+          {
+            "modality": "text",
+            "tokens": 203
+          },
+          {
+            "modality": "image",
+            "tokens": 1120
+          }
+        ],
+        "total_cached_tokens": 0,
+        "total_output_tokens": 1120,
+        "output_tokens_by_modality": [
+          {
+            "modality": "image",
+            "tokens": 1120
+          }
+        ],
+        "total_tool_use_tokens": 0,
+        "total_thought_tokens": 2543,
+        "initial_input_tokens": 1323
+      },
+      {
+        "total_tokens": 4114,
+        "total_input_tokens": 1320,
+        "input_tokens_by_modality": [
+          {
+            "modality": "image",
+            "tokens": 1120
+          },
+          {
+            "modality": "text",
+            "tokens": 200
+          }
+        ],
+        "total_cached_tokens": 0,
+        "total_output_tokens": 1120,
+        "output_tokens_by_modality": [
+          {
+            "modality": "image",
+            "tokens": 1120
+          }
+        ],
+        "total_tool_use_tokens": 0,
+        "total_thought_tokens": 1674,
+        "initial_input_tokens": 1320
+      },
+      {
+        "total_tokens": 6204,
+        "total_input_tokens": 1328,
+        "input_tokens_by_modality": [
+          {
+            "modality": "image",
+            "tokens": 1120
+          },
+          {
+            "modality": "text",
+            "tokens": 208
+          }
+        ],
+        "total_cached_tokens": 0,
+        "total_output_tokens": 1120,
+        "output_tokens_by_modality": [
+          {
+            "modality": "image",
+            "tokens": 1120
+          }
+        ],
+        "total_tool_use_tokens": 0,
+        "total_thought_tokens": 3756,
+        "initial_input_tokens": 1328
+      }
+    ]
   }
 ]
