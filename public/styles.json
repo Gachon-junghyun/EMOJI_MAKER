@@ -1,0 +1,22 @@
+[
+  { "id": "s01_kawaii", "label": "기본 귀여움", "prompt": "Cute kawaii character illustration, clean smooth outlines, flat soft colors, simple shading, no white sticker border around the silhouette." },
+  { "id": "s02_scribble", "label": "자글자글 손그림", "prompt": "Very rough hand-drawn ballpoint pen doodle: every outline is a messy bundle of many overlapping shaky scribbled strokes, jittery zigzag hatching all over, ink blots, naive imperfect proportions, loose marker scribble coloring in the character's main color that goes outside the lines." },
+  { "id": "s03_pencil", "label": "연필 스케치", "prompt": "Graphite pencil sketch on paper texture, soft hatching and smudged shading, monochrome with a faint tint of the character's main color.", "isolate": true },
+  { "id": "s04_crayon", "label": "크레파스", "prompt": "Oil pastel crayon drawing like a child's art, waxy rough texture, thick strokes, bright colors.", "isolate": true },
+  { "id": "s05_watercolor", "label": "수채화", "prompt": "Soft watercolor painting, bleeding wet edges, gentle pastel washes, paper grain.", "isolate": true },
+  { "id": "s06_anime", "label": "애니메이션", "prompt": "Modern Japanese anime style, cel shading, sharp clean lineart, big expressive sparkling eyes." },
+  { "id": "s07_retro90", "label": "90년대 레트로 애니", "prompt": "1990s retro anime cel, strongly faded muted film colors with yellowed tint, heavy VHS scanlines and grain, chromatic aberration, thick old-school lineart, shading like a 1993 TV anime screenshot.", "isolate": true },
+  { "id": "s08_cartoon", "label": "미국 카툰", "prompt": "Classic western TV cartoon style, bold thick black outlines, exaggerated squash-and-stretch pose, flat saturated colors." },
+  { "id": "s09_clay", "label": "클레이", "prompt": "Claymation plasticine 3D figure, visible fingerprints and clay texture, soft studio lighting.", "isolate": true },
+  { "id": "s10_vinyl", "label": "3D 말랑 피규어", "prompt": "Glossy 3D vinyl designer toy render, soft rounded shapes, subtle reflections, studio lighting.", "isolate": true },
+  { "id": "s11_pixel", "label": "픽셀 아트", "prompt": "16-bit pixel art sprite, limited palette, crisp hard pixels, no anti-aliasing." },
+  { "id": "s12_real", "label": "실사풍", "prompt": "Photorealistic, a real fluffy animal of the chosen species, dyed in the chosen body color, wearing the chosen accessories (if any) as real objects, natural fur detail, studio photo lighting.", "isolate": true },
+  { "id": "s13_ajumma", "label": "아줌마 감성", "prompt": "Korean 'ajumma' auntie vibe: the character has curly permed hair, a floral blouse and a visor cap, sassy confident pose, warm everyday cartoon style." },
+  { "id": "s14_webtoon", "label": "웹툰", "prompt": "Korean webtoon style, clean digital lineart, soft gradient shading, bright pleasant colors." },
+  { "id": "s15_derp", "label": "병맛", "prompt": "Intentionally crude derpy meme drawing like MS Paint, wonky proportions, deadpan funny face, flat colors." },
+  { "id": "s16_marker", "label": "굵은 마커 낙서", "prompt": "Thick felt-tip marker doodle, bold uneven strokes, limited three colors, playful notebook doodle." },
+  { "id": "s17_ink", "label": "수묵화", "prompt": "East Asian ink wash painting, expressive brush strokes, mostly black ink with a touch of the character's main color and accent colors.", "isolate": true },
+  { "id": "s18_paper", "label": "종이 오려 붙이기", "prompt": "Paper cut-out collage, layered colored paper with visible torn edges and soft drop shadows between layers.", "isolate": true },
+  { "id": "s19_sticker", "label": "광택 스티커", "prompt": "Die-cut glossy vinyl sticker with a thick white border around the character, slight shine highlight.", "border": true },
+  { "id": "s20_line", "label": "미니멀 라인", "prompt": "Minimal single continuous line drawing, thin black line, one small accent in the character's main color, lots of empty space." }
+]

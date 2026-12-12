@@ -1,17 +1,17 @@
 // 비용 보호 화면 시험: 중복 클릭이 요청을 두 번 보내지 않는지 + 하루 한도(429)가 버튼 자리에 보이는지.
 //   준비: IMAGE_PROVIDER=demo RATE_LIMIT_DEMO=1 RATE_LIMIT_PER_IP_DAY=4 PORT=3001 node server.js
 //         + 디버그 포트 9230 으로 띄운 Chrome
-//   실행: node tools/limit-check.js [--app=3001] [--port=9230] [--shot=docs/screens/limit-desktop-09.png]
-//   흐름: 0→5 답 → «건너뛰기»를 한 틱에 두 번 click (base 요청 1번이어야) → 7 «마음에 들어요»
-//         → 8 «표정 3개 만들기»를 진짜 마우스 더블클릭 (pose 요청 1번이어야, 이때 4장 = 한도)
-//         → 9 «다시 뽑기» → 429 → 버튼 글이 «오늘은 여기까지 만들 수 있어요», 알림(toast)은 안 뜸
+//   실행: node tools/limit-check.js [--app=3001] [--port=9230] [--shot=docs/screens/limit-desktop-10.png]
+//   흐름: 0→6 답(3 그림체 포함) → «건너뛰기»를 한 틱에 두 번 click (base 요청 1번이어야) → 8 «마음에 들어요»
+//         → 9 «표정 3개 만들기»를 진짜 마우스 더블클릭 (pose 요청 1번이어야, 이때 4장 = 한도)
+//         → 10 «다시 뽑기» → 429 → 버튼 글이 «오늘은 여기까지 만들 수 있어요», 알림(toast)은 안 뜸
 'use strict';
 const fs = require('fs');
 const path = require('path');
 const opt = (k, d) => (process.argv.find((a) => a.startsWith(`--${k}=`)) || `--${k}=${d}`).split('=')[1];
 const APP = `http://localhost:${opt('app', 3001)}/`;
 const CDP = `http://localhost:${opt('port', 9230)}`;
-const SHOT = opt('shot', 'docs/screens/limit-desktop-09.png');
+const SHOT = opt('shot', 'docs/screens/limit-desktop-10.png');
 
 async function main() {
   const t = await (await fetch(`${CDP}/json/new?about:blank`, { method: 'PUT' })).json();
@@ -35,8 +35,8 @@ async function main() {
     await sleep(300);
     const click = (sel) => ev(`(document.querySelector(${JSON.stringify(sel)}).click(), true)`);
     await ev(`(document.querySelector('#agree').click(), true)`); await click('#start');
-    for (const [box, id] of [['#optSpecies', 'cat'], ['#optColors', 'pink'], ['#optPersona', 'quirky'], ['#optUse', 'work']]) {
-      await until(`!document.querySelector(${JSON.stringify(box)}).closest('.screen').hidden`); await click(`${box} [data-id="${id}"]`); await sleep(350);
+    for (const [box, id] of [['#optSpecies', 'cat'], ['#optColors', 'pink'], ['#optStyles', 's01_kawaii'], ['#optPersona', 'quirky'], ['#optUse', 'work']]) {
+      await until(`!document.querySelector(${JSON.stringify(box)}).closest('.screen').hidden && !!document.querySelector(${JSON.stringify(`${box} [data-id="${id}"]`)})`); await click(`${box} [data-id="${id}"]`); await sleep(350);
     }
     await until(`!document.querySelector('#optAcc').closest('.screen').hidden`); await click('#optAcc [data-id="none"]');
     await until(`!document.querySelector('#refChoose').hidden && !document.querySelector('#refChoose').closest('.screen').hidden`);
@@ -63,13 +63,14 @@ async function main() {
     await click('#poses .pose > .btn.small'); await sleep(400);
     const n2 = await ev('window.__posts.length');
     check(n2 === st.posts.length, `한도 뒤 다시 눌러도 요청 수 그대로 (${st.posts.length} → ${n2})`);
+    await ev(`(document.querySelector('#poses').scrollIntoView({ block: 'center' }), true)`); await sleep(150);
     const shot = await send('Page.captureScreenshot', { format: 'png' });
     fs.mkdirSync(path.dirname(SHOT), { recursive: true });
     fs.writeFileSync(SHOT, Buffer.from(shot.result.data, 'base64'));
-    // 뒤로 가서 8단계 버튼도 같은 글인지
+    // 뒤로 가서 9단계 버튼도 같은 글인지
     await ev('history.back(), true');
     await until(`!document.querySelector('#btnPoses').closest('.screen').hidden`);
-    check((await ev(`document.querySelector('#btnPoses').textContent`)) === '오늘은 여기까지 만들 수 있어요', `뒤로 간 8단계 버튼 글: ${await ev(`document.querySelector('#btnPoses').textContent`)}`);
+    check((await ev(`document.querySelector('#btnPoses').textContent`)) === '오늘은 여기까지 만들 수 있어요', `뒤로 간 9단계 버튼 글: ${await ev(`document.querySelector('#btnPoses').textContent`)}`);
     console.log('요청 기록:', JSON.stringify(await ev('window.__posts')));
   } finally {
     await fetch(`${CDP}/json/close/${t.id}`).catch(() => {});

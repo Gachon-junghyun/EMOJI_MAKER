@@ -1,9 +1,10 @@
-// 설문형 단계 화면 0→10 을 끝까지 실제로 눌러 보는 시험 (로컬 검증 전용, 외부 의존성 없음).
+// 설문형 단계 화면 0→11 을 끝까지 실제로 눌러 보는 시험 (로컬 검증 전용, 외부 의존성 없음).
 //   준비: node server.js --save  (다른 창)  +  디버그 포트로 띄운 Chrome (기본 9230)
 //   실행: node tools/e2e-reference.js [draw|upload|skip|all] [--phone] [--port=9230] [--shots]
-//     draw   : 1~5 답 → 6 «직접 그리기»(마우스/터치로 그림판) → 7 → 8 → 9(카드 하나 다시 뽑기) → GIF → 10
-//     upload : 6 «그림 올리기»(브라우저에서 만든 JPG)
-//     skip   : 1 «직접 쓰기» + 2 «직접 고르기» 색 + 6 «건너뛰기» + 7 «한 줄로 고치기» + 뒤로 가기 두 번
+//     draw   : 1~6 답(3 그림체: 견본 20장 끝까지 스크롤) → 7 «직접 그리기»(마우스/터치로 그림판) → 8 → 9
+//              → 10 움직임 다섯 가지를 차례로 골라 미리보기 GIF 확인 + «두 장 번갈아»(카드 하나 다시 뽑기, 그림 바꾸기) → 11
+//     upload : 7 «그림 올리기»(브라우저에서 만든 JPG)
+//     skip   : 1 «직접 쓰기» + 2 «직접 고르기» 색 + 7 «건너뛰기» + 8 «한 줄로 고치기» + 뒤로 가기 두 번
 //   --shots : 단계마다 화면 캡처를 docs/screens/<경우>-<phone|desktop>-<단계>.png 로 저장
 // 단계마다 화면 검사: 가로 넘침, 화면 밖으로 잘린 요소, 글자 넘침, 44px 보다 작은 버튼, 남은 상자,
 //   비고형 글(보이는 글에 #rrggbb 색 코드·×숫자 배율·KB·ms), 14px 미만 글자(번호 배지 제외), 웹폰트(Jua·Pretendard) 미적용 → 있으면 실패.
@@ -28,9 +29,9 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 // 경우별 설문 답
 const CASES = {
-  draw: { species: 'bunny', color: 'pink', persona: 'cute', use: 'friends', acc: ['ribbon', 'glasses'], ref: 'draw' },
-  upload: { species: 'puppy', color: 'mint', persona: 'quirky', use: 'family', acc: [], ref: 'upload' },
-  skip: { speciesText: '펭귄', colorHex: '#5aa7c9', persona: 'chic', use: 'work', acc: ['hat', 'leaf'], ref: 'skip', revise: '눈을 더 크게' },
+  draw: { species: 'bunny', color: 'pink', style: 's06_anime', persona: 'cute', use: 'friends', acc: ['ribbon', 'glasses'], ref: 'draw', motion: 'swap' },
+  upload: { species: 'puppy', color: 'mint', style: 's20_line', persona: 'quirky', use: 'family', acc: [], ref: 'upload', motion: 'bounce' },
+  skip: { speciesText: '펭귄', colorHex: '#5aa7c9', style: 's01_kawaii', persona: 'chic', use: 'work', acc: ['hat', 'leaf'], ref: 'skip', revise: '눈을 더 크게', motion: 'kkadak' },
 };
 
 async function cdp() {
@@ -152,7 +153,7 @@ async function run(kind) {
       if (await ev(`document.querySelector(${JSON.stringify(sel)}).getAttribute('aria-pressed')`) === want) return;
       retries++;
     }
-    issues.push(`[06b] 도구가 안 눌림: ${sel}`);
+    issues.push(`[07b] 도구가 안 눌림: ${sel}`);
   }
   async function type(sel, text) {
     await tap(sel);
@@ -213,17 +214,37 @@ async function run(kind) {
       await tap('#colorNext');
     } else await tap(`#optColors [data-id="${C.color}"]`);
 
-    // 3. 성격 · 4. 쓰는 곳
-    await waitStep(3); await check('03-persona'); await tap(`#optPersona [data-id="${C.persona}"]`);
-    await waitStep(4); await check('04-use'); await tap(`#optUse [data-id="${C.use}"]`);
+    // 3. 그림체: 견본 20장, 기본값 «기본 귀여움»이 눌려 있음, 끝까지 스크롤하면 lazy 그림이 모두 불러와짐
+    await waitStep(3);
+    await until(`document.querySelectorAll('#optStyles .scard').length===20`, '그림체 카드 20장');
+    const pre = await ev(`[...document.querySelectorAll('#optStyles .scard[aria-pressed=true]')].map(b=>b.dataset.id).join(',')`);
+    if (pre !== 's01_kawaii') issues.push(`[03] 기본 그림체가 «기본 귀여움»이 아님: ${pre}`);
+    const lazy = await ev(`[...document.querySelectorAll('#optStyles img')].every(i=>i.loading==='lazy')`);
+    if (!lazy) issues.push('[03] 견본 그림이 lazy 로딩이 아님');
+    for (let y = 0; y < 8; y++) { await ev(`window.scrollBy(0, ${H * 0.8}); true`); await sleep(120); }
+    await until(`[...document.querySelectorAll('#optStyles img')].every(i=>i.complete&&i.naturalWidth>0)`, '견본 그림 20장 불러오기', 15000);
+    const lastVisible = await ev(`(()=>{const b=document.querySelector('#optStyles .scard:last-child').getBoundingClientRect();return b.bottom<=innerHeight+1&&b.top>=0})()`);
+    if (!lastVisible) issues.push('[03] 끝까지 스크롤해도 마지막 카드가 다 안 보임');
+    if (SHOTS) { // 폰: 스크롤 끝 화면도 그대로 한 장 (뷰포트 캡처)
+      const r = await send('Page.captureScreenshot', { format: 'png' });
+      fs.mkdirSync(SHOT_DIR, { recursive: true });
+      const f = path.join(SHOT_DIR, `${kind}-${DEV}-03b-style-end.png`);
+      fs.writeFileSync(f, Buffer.from(r.data, 'base64')); shots.push(path.relative(ROOT, f));
+    }
+    await check('03-style');
+    await tap(`#optStyles [data-id="${C.style}"]`);
 
-    // 5. 꾸미기
-    await waitStep(5);
-    if (C.acc.length) { for (const a of C.acc) await tap(`#optAcc [data-id="${a}"]`); await check('05-acc'); await tap('#accNext'); }
-    else { await check('05-acc'); await tap('#optAcc [data-id="none"]'); }
+    // 4. 성격 · 5. 쓰는 곳
+    await waitStep(4); await check('04-persona'); await tap(`#optPersona [data-id="${C.persona}"]`);
+    await waitStep(5); await check('05-use'); await tap(`#optUse [data-id="${C.use}"]`);
 
-    // 6. 그림
-    await waitStep(6); await check('06-ref');
+    // 6. 꾸미기
+    await waitStep(6);
+    if (C.acc.length) { for (const a of C.acc) await tap(`#optAcc [data-id="${a}"]`); await check('06-acc'); await tap('#accNext'); }
+    else { await check('06-acc'); await tap('#optAcc [data-id="none"]'); }
+
+    // 7. 그림
+    await waitStep(7); await check('07-ref');
     if (C.ref === 'draw') {
       await tap('#refChoose [data-ref="draw"]');
       await sleep(250);
@@ -262,8 +283,8 @@ async function run(kind) {
       // 그림판에 초록 칠 + 검은 윤곽이 실제로 남았는지 (지우개 줄은 되돌리기로 사라져야 한다)
       const px = await ev(`(()=>{const c=document.querySelector('#pad').getContext('2d').getImageData(0,0,512,512).data;let k=0,g=0;for(let i=0;i<c.length;i+=4){if(c[i]<80&&c[i+1]<80)k++;else if(c[i]===123&&c[i+1]===211)g++}return {k,g}})()`);
       console.log(`그림판 픽셀: 검은 윤곽 ${px.k} · 초록 ${px.g} · 도구 누르기 재시도 ${retries}회`);
-      if (px.k < 3000 || px.g < 30000) issues.push(`[06b] 그림판에 그린 것이 덜 남음 (검정 ${px.k}, 초록 ${px.g})`);
-      await check('06b-draw');
+      if (px.k < 3000 || px.g < 30000) issues.push(`[07b] 그림판에 그린 것이 덜 남음 (검정 ${px.k}, 초록 ${px.g})`);
+      await check('07b-draw');
       await tap('#useDraw');
     } else if (C.ref === 'upload') {
       await tap('#refChoose [data-ref="upload"]');
@@ -279,61 +300,93 @@ async function run(kind) {
       await send('DOM.setFileInputFiles', { nodeId, files: [src] });
       await until(`!document.querySelector('#refPreview').hidden`, '업로드 미리보기');
       await sleep(200);
-      await check('06b-upload');
+      await check('07b-upload');
       await tap('#useUpload');
     } else {
       await tap('#refChoose [data-ref="skip"]');
     }
 
-    // 7. 시안
-    await waitStep(7);
-    await check('07-base');
+    // 8. 시안
+    await waitStep(8);
+    await check('08-base');
     if (C.revise) {
       await tap('#openRevise');
       await type('#revision', C.revise);
-      await check('07b-revise');
+      await check('08b-revise');
       await tap('#btnRevise');
       await until(`document.querySelector('#loading').hidden && document.querySelector('#reviseBox').hidden`, '고치기');
       await sleep(300);
-      // 뒤로 가기 두 번(7→6→7: 같은 답이면 다시 만들지 않고 그대로) 확인
-      await tap('#back'); await waitStep(6);
+      // 뒤로 가기 두 번(8→7→8: 같은 답이면 다시 만들지 않고 그대로) 확인
+      await tap('#back'); await waitStep(7);
       const before = await ev(`document.querySelector('#baseStage img').src.length`);
-      await tap('#refChoose [data-ref="skip"]'); await waitStep(7);
-      if (await ev(`document.querySelector('#baseStage img').src.length`) !== before) issues.push('[07] 뒤로 갔다 오니 고친 그림이 바뀜');
+      await tap('#refChoose [data-ref="skip"]'); await waitStep(8);
+      if (await ev(`document.querySelector('#baseStage img').src.length`) !== before) issues.push('[08] 뒤로 갔다 오니 고친 그림이 바뀜');
     }
     await tap('#likeBase');
 
-    // 8. 표정
-    await waitStep(8);
+    // 9. 표정
+    await waitStep(9);
     const rec = await ev(`[...document.querySelectorAll('#emotions .chip[aria-pressed=true]')].map(b=>b.textContent).join(',')`);
-    await check('08-emotions');
+    await check('09-emotions');
     await tap('#btnPoses');
 
-    // 9. 표정 결과
-    await waitStep(9);
+    // 10. 움직임 고르기: 기본 «까딱까딱» 미리보기가 바로 나와야 한다. 데모에서는 «고개 갸웃» 카드가 없어야 한다.
+    await waitStep(10);
     await until(`document.querySelectorAll('#poses .pick img').length===3`, '표정 3장');
-    await check('09-poses');
-    if (kind === 'draw') { // 카드 하나 다시 뽑기 + GIF 에 쓸 그림 바꾸기
+    const ready = (id) => `document.querySelector('#gifPreview').dataset.ready==='1' && document.querySelector('#gifPreview').dataset.motion==='${id}' && !!document.querySelector('#gifPreview img')`;
+    await until(ready('kkadak'), '미리보기 까딱까딱', 20000);
+    const cards = await ev(`[...document.querySelectorAll('#optMotion .opt')].map(b=>b.dataset.id).join(',')`);
+    if (cards !== 'kkadak,bounce,sway,heart,shiver,swap') issues.push(`[10] 데모 움직임 카드가 다름: ${cards}`);
+    await check('10-motion');
+    const gifStat = (id) => ev(`(async () => { const b = new Uint8Array(await (await fetch(document.querySelector('#gifPreview img').src)).arrayBuffer());
+      return '${id} ' + (b[6] | b[7] << 8) + 'x' + (b[8] | b[9] << 8) + ' ' + Math.round(b.length / 1024) + 'KB'; })()`); // 프레임 수·투명은 check-assets 가 GIF 를 풀어 센다
+    const motionStats = [];
+    for (const id of ['bounce', 'sway', 'heart', 'shiver', 'kkadak']) {
+      await tap(`#optMotion [data-id="${id}"]`);
+      await until(ready(id), `미리보기 ${id}`, 20000);
+      if (await ev(`document.querySelector('#optMotion [data-id="${id}"]').getAttribute('aria-pressed')`) !== 'true') issues.push(`[10] ${id} 카드가 눌린 표시가 아님`);
+      const n = await ev(`document.querySelectorAll('#poses .pose.sel').length`);
+      if (n !== 1) issues.push(`[10] 한 장 움직임인데 고른 그림 ${n}장`);
+      motionStats.push(await gifStat(id));
+    }
+    // 한 장 움직임: 다른 표정을 누르면 그 그림으로 바뀐다
+    await tap('#poses .pose:nth-child(2) .pick');
+    await until(ready('kkadak'), '미리보기 (2번 그림)', 20000);
+    if (await ev(`[...document.querySelectorAll('#poses .pose')].map((p,i)=>p.classList.contains('sel')?i:-1).filter(i=>i>=0).join(',')`) !== '1') issues.push('[10] 한 장 움직임 그림 바꾸기가 안 됨');
+    if (C.motion === 'swap') {
+      await tap('#optMotion [data-id="swap"]');
+      await until(ready('swap'), '미리보기 두 장 번갈아', 20000);
+      // 카드 하나 다시 뽑기 + GIF 에 쓸 그림 바꾸기
       await tap('#poses .pose:nth-child(3) .btn.small');
       await until(`document.querySelector('#loading').hidden && document.querySelectorAll('#poses .pick img').length===3`, '다시 뽑기');
-      await tap('#poses .pose:nth-child(1) .pick'); // 1번 빼기 → 2번만 남음
-      await tap('#poses .pose:nth-child(3) .pick'); // 3번 넣기
+      await until(ready('swap'), '미리보기 (다시 뽑기 뒤)', 20000);
+      // 한 장 움직임에서 2번을 골라 둔 채 «두 장 번갈아»로 오면 2번 + 1번(채움) → 1번 빼고 3번 넣기
+      const s0 = await ev(`[...document.querySelectorAll('#poses .pose')].map((p,i)=>p.classList.contains('sel')?i:-1).filter(i=>i>=0).join(',')`);
+      if (s0 !== '0,1') issues.push(`[10] 두 장 번갈아로 바꿨을 때 채운 그림이 이상함: ${s0}`);
+      await tap('#poses .pose:nth-child(1) .pick');
+      await tap('#poses .pose:nth-child(3) .pick');
       const sel = await ev(`[...document.querySelectorAll('#poses .pose')].map((p,i)=>p.classList.contains('sel')?i:-1).filter(i=>i>=0).join(',')`);
-      if (sel !== '1,2') issues.push(`[09] GIF 선택이 이상함: ${sel}`);
+      if (sel !== '1,2') issues.push(`[10] GIF 선택이 이상함: ${sel}`);
+      await until(ready('swap'), '미리보기 두 장 번갈아 (2·3번)', 20000);
+      motionStats.push(await gifStat('swap'));
+      await check('10b-swap');
+    } else if (C.motion !== 'kkadak') {
+      await tap(`#optMotion [data-id="${C.motion}"]`);
+      await until(ready(C.motion), `미리보기 ${C.motion}`, 20000);
     }
     await tap('#btnGif');
 
-    // 10. 완성
-    await waitStep(10);
+    // 11. 완성
+    await waitStep(11);
     await until(`document.querySelectorAll('#downloads a').length===4`, '내려받기 4개');
     await sleep(900); // /__save 업로드가 끝나도록
     const gifInfo = await ev(`(async () => { const b = await (await fetch(document.querySelector('#downloads a').href)).arrayBuffer(); const d = new DataView(b); return d.getUint16(6, true) + 'x' + d.getUint16(8, true) + ' ' + Math.round(b.byteLength / 1024) + 'KB'; })()`);
     const links = await ev(`[...document.querySelectorAll('#downloads a')].map(a=>a.download).join(' | ')`);
-    await check('10-done');
+    await check('11-done');
     // 실제로 불러온 웹폰트 (document.fonts)
     const fonts = await ev(`document.fonts.ready.then(() => [...document.fonts].filter((f) => f.status === 'loaded').map((f) => f.family.replace(/"/g, '') + ' ' + f.weight).join(', '))`);
     const families = await ev(`['.q', '.btn.primary', '.brand'].map((s) => s + ' → ' + getComputedStyle(document.querySelector('.screen:not([hidden]) ' + s) || document.querySelector(s)).fontFamily.split(',')[0]).join(' / ')`);
-    return { rec, gifInfo, links, issues, shots, fonts, families };
+    return { rec, gifInfo, links, issues, shots, fonts, families, motionStats };
   } finally { await close(); }
 }
 
@@ -360,6 +413,7 @@ function dominantOpaque(file) {
     console.log(`불러온 웹폰트: ${r.fonts}`);
     console.log(`쓰인 글꼴: ${r.families}`);
     console.log(`추천 표정: ${r.rec}`);
+    console.log(`움직임 미리보기: ${r.motionStats.join(' / ')}`);
     console.log(`GIF: ${r.gifInfo}`);
     console.log(`내려받기: ${r.links}`);
     if (r.shots.length) console.log(`캡처 ${r.shots.length}장 → docs/screens/`);

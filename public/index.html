@@ -80,33 +80,39 @@
       </div>
     </section>
 
-    <!-- 3. 성격 -->
+    <!-- 3. 그림체 (견본 20장, 2열, 고르면 바로 다음) -->
     <section class="screen" data-step="3" aria-labelledby="q3" hidden>
-      <h1 id="q3" class="q" tabindex="-1">어떤 성격이에요?</h1>
-      <div class="bottom"><div class="opts" id="optPersona" role="group" aria-labelledby="q3"></div></div>
+      <h1 id="q3" class="q" tabindex="-1">어떤 그림체로 그릴까요?</h1>
+      <div class="opts styles" id="optStyles" role="group" aria-labelledby="q3"></div>
     </section>
 
-    <!-- 4. 쓰는 곳 -->
+    <!-- 4. 성격 -->
     <section class="screen" data-step="4" aria-labelledby="q4" hidden>
-      <h1 id="q4" class="q" tabindex="-1">어디서 주로 쓸 거예요?</h1>
-      <div class="bottom"><div class="opts" id="optUse" role="group" aria-labelledby="q4"></div></div>
+      <h1 id="q4" class="q" tabindex="-1">어떤 성격이에요?</h1>
+      <div class="bottom"><div class="opts" id="optPersona" role="group" aria-labelledby="q4"></div></div>
     </section>
 
-    <!-- 5. 꾸미기 (여러 개) -->
+    <!-- 5. 쓰는 곳 -->
     <section class="screen" data-step="5" aria-labelledby="q5" hidden>
-      <h1 id="q5" class="q" tabindex="-1">꾸밀 걸 모두 골라요</h1>
+      <h1 id="q5" class="q" tabindex="-1">어디서 주로 쓸 거예요?</h1>
+      <div class="bottom"><div class="opts" id="optUse" role="group" aria-labelledby="q5"></div></div>
+    </section>
+
+    <!-- 6. 꾸미기 (여러 개) -->
+    <section class="screen" data-step="6" aria-labelledby="q6" hidden>
+      <h1 id="q6" class="q" tabindex="-1">꾸밀 걸 모두 골라요</h1>
       <div class="bottom">
-        <div class="opts grid2" id="optAcc" role="group" aria-labelledby="q5"></div>
+        <div class="opts grid2" id="optAcc" role="group" aria-labelledby="q6"></div>
         <button type="button" class="btn primary" id="accNext">다음</button>
       </div>
     </section>
 
-    <!-- 6. 그림 레퍼런스 (선택) -->
-    <section class="screen" data-step="6" aria-labelledby="q6" hidden>
-      <h1 id="q6" class="q" tabindex="-1">그림으로 알려 줄래요?</h1>
+    <!-- 7. 그림 레퍼런스 (선택) -->
+    <section class="screen" data-step="7" aria-labelledby="q7" hidden>
+      <h1 id="q7" class="q" tabindex="-1">그림으로 알려 줄래요?</h1>
 
       <div class="bottom" id="refChoose">
-        <div class="opts" role="group" aria-labelledby="q6">
+        <div class="opts" role="group" aria-labelledby="q7">
           <button type="button" class="opt" data-ref="draw"><span class="t">직접 그리기</span></button>
           <button type="button" class="opt" data-ref="upload"><span class="t">그림 올리기</span></button>
           <button type="button" class="opt" data-ref="skip"><span class="t">건너뛰기</span></button>
@@ -141,9 +147,9 @@
       </div>
     </section>
 
-    <!-- 7. 캐릭터 시안 -->
-    <section class="screen" data-step="7" aria-labelledby="q7" hidden>
-      <h1 id="q7" class="q" tabindex="-1">이런 친구가 나왔어요</h1>
+    <!-- 8. 캐릭터 시안 -->
+    <section class="screen" data-step="8" aria-labelledby="q8" hidden>
+      <h1 id="q8" class="q" tabindex="-1">이런 친구가 나왔어요</h1>
       <div class="stage checker big" id="baseStage"></div>
       <div class="bottom">
         <div class="revise" id="reviseBox" hidden>
@@ -157,34 +163,35 @@
       </div>
     </section>
 
-    <!-- 8. 표정 고르기 -->
-    <section class="screen" data-step="8" aria-labelledby="q8" hidden>
-      <h1 id="q8" class="q" tabindex="-1">어떤 표정 3개를 만들까요?</h1>
+    <!-- 9. 표정 고르기 -->
+    <section class="screen" data-step="9" aria-labelledby="q9" hidden>
+      <h1 id="q9" class="q" tabindex="-1">어떤 표정 3개를 만들까요?</h1>
       <div class="bottom">
-        <div class="chips" id="emotions" role="group" aria-labelledby="q8"></div>
+        <div class="chips" id="emotions" role="group" aria-labelledby="q9"></div>
         <button type="button" class="btn primary" id="btnPoses">표정 3개 만들기</button>
       </div>
     </section>
 
-    <!-- 9. 표정 결과 + GIF -->
-    <section class="screen" data-step="9" aria-labelledby="q9" hidden>
-      <h1 id="q9" class="q" tabindex="-1">움직일 2장을 골라요</h1>
-      <div class="poses" id="poses"></div>
+    <!-- 10. 움직임 고르기 + GIF 미리보기 -->
+    <section class="screen" data-step="10" aria-labelledby="q10" hidden>
+      <h1 id="q10" class="q" tabindex="-1">어떻게 움직일까요?</h1>
+      <div class="stage checker big preview" id="gifPreview" aria-live="polite"></div>
+      <button type="button" class="btn small again-tilt" id="tiltAgain" hidden>갸웃 다시 뽑기</button>
+      <div class="opts grid2 motions" id="optMotion" role="group" aria-labelledby="q10"></div>
+      <div class="poses" id="poses" role="group" aria-label="움직일 그림"></div>
       <div class="setrow" role="group" aria-label="움직임 설정">
-        <label class="check"><input type="checkbox" id="optBounce" checked><span>통통 튀기</span></label>
-        <label class="check"><input type="checkbox" id="optTilt" checked><span>기울이기</span></label>
         <label class="check"><input type="checkbox" id="optBadge" checked><span>AI 배지</span></label>
         <label class="sel">속도 <select id="optSpeed"><option value="90">느리게</option><option value="70" selected>보통</option><option value="50">빠르게</option></select></label>
       </div>
       <div class="bottom">
-        <button type="button" class="btn primary" id="btnGif">움직이는 이모티콘 만들기</button>
+        <button type="button" class="btn primary" id="btnGif">이걸로 완성하기</button>
         <button type="button" class="btn text" id="skipGif">움직이는 건 건너뛰고 저장하기</button>
       </div>
     </section>
 
-    <!-- 10. 완성 -->
-    <section class="screen" data-step="10" aria-labelledby="q10" hidden>
-      <h1 id="q10" class="q" tabindex="-1">완성했어요!</h1>
+    <!-- 11. 완성 -->
+    <section class="screen" data-step="11" aria-labelledby="q11" hidden>
+      <h1 id="q11" class="q" tabindex="-1">완성했어요!</h1>
       <div class="final">
         <div class="stage checker big" id="gifStage"></div>
         <div class="thumbs" id="thumbs"></div>

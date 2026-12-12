@@ -1,5 +1,5 @@
-// 움직이는 이모티콘(GIF) 만들기 — 브라우저에서. 두 포즈를 "번갈아" 보여 주고(모핑 없음)
-// 통통 튀기·살짝 기울이기만 얹는다. 인코더: gifenc (MIT, vendor/gifenc.esm.js)
+// 움직이는 이모티콘(GIF) 만들기 — 브라우저에서. 한 장을 코드로 움직이는 다섯 가지 + 두 장 번갈아 + 고개 갸웃(모핑 없음).
+// 인코더: gifenc (MIT, vendor/gifenc.esm.js)
 import { GIFEncoder, quantize, applyPalette } from './vendor/gifenc.esm.js';
 
 export const GIF_SIZE = 360;
@@ -47,46 +47,136 @@ export function drawAiBadge(ctx, W, H) {
   ctx.restore();
 }
 
+// 움직임 고르기 (9단계 → 10단계 화면 «어떻게 움직일까요?»)
+//   한 장으로 «몸 전체»를 코드로 움직이는 다섯 가지는 .ref/motion/motions.py 실험과 같은 수식 (16프레임, 70ms).
+//   «머리만 잘라 돌리기»는 앞발·귀·수염이 잘려 실패해서 쓰지 않는다.
+export const MOTIONS = [
+  { id: 'kkadak', label: '까딱까딱', images: 1 },   // 발밑 축으로 좌우 짧게 꺾기
+  { id: 'bounce', label: '통통', images: 1 },       // 위아래로 튀며 착지 때 살짝 눌림
+  { id: 'sway', label: '흔들흔들', images: 1 },     // 발밑 축으로 부드럽게 좌우
+  { id: 'heart', label: '두근두근', images: 1 },    // 가운데 기준 크기 맥박
+  { id: 'shiver', label: '부들부들', images: 1 },   // 작은 떨림
+  { id: 'swap', label: '두 장 번갈아', images: 2 }, // 표정 2장을 번갈아 + 통통·살짝 기울이기 (예전 방식)
+  { id: 'tilt', label: '고개 갸웃', images: 2, ai: true }, // 기준(정면) + AI 갸웃 원화 1장 번갈아 — 실제 AI 모드만
+];
+
+const FIT = 270;      // 캐릭터 경계 상자를 이 크기 안에 맞춘다 (360 캔버스, 기울기·튀기·맥박 여유)
+const FOOT_Y = 340;   // 발밑 기준선 (motions.py: 아래 여백 20px)
+const N = 16;         // 한 장 움직임 프레임 수 (≤24)
+
+/** 아래쪽 1/3 의 줄마다 가로 폭 평균과 가운데 (몸통 기준 맞추기용) */
+function torso(img, b) {
+  const c = document.createElement('canvas');
+  c.width = img.naturalWidth; c.height = img.naturalHeight;
+  const ctx = c.getContext('2d', { willReadFrequently: true });
+  ctx.drawImage(img, 0, 0);
+  const { data, width } = ctx.getImageData(0, 0, c.width, c.height);
+  let sumW = 0, sumC = 0, rows = 0;
+  for (let y = Math.round(b.y + b.h * 0.6); y < b.y + b.h; y++) {
+    let x0 = -1, x1 = -1;
+    for (let x = b.x; x < b.x + b.w; x++) if (data[(y * width + x) * 4 + 3] >= 16) { if (x0 < 0) x0 = x; x1 = x; }
+    if (x0 >= 0) { sumW += x1 - x0 + 1; sumC += (x0 + x1) / 2; rows++; }
+  }
+  return rows ? { w: sumW / rows, cx: sumC / rows } : { w: b.w, cx: b.x + b.w / 2 };
+}
+
 /**
- * @param {string[]} srcs 키프레임 2장 (data URL)
- * @param {{bounce:boolean, tilt:boolean, frameMs:number, framesPerKey:number, badge:boolean}} opt
- * @returns {Promise<{blob: Blob, bytes: Uint8Array, frames: number, width: number, height: number, previewFrames: ImageData[]}>}
+ * @param {string[]} srcs 한 장 움직임은 1장, «두 장 번갈아»·«고개 갸웃»은 2장 (갸웃: [정면 기준, 갸웃 원화])
+ * @param {{motion:string, frameMs:number, badge:boolean}} opt
  */
 export async function makeGif(srcs, opt) {
   const W = GIF_SIZE, H = GIF_SIZE;
-  const per = Math.max(2, Math.min(12, opt.framesPerKey || 8)); // 2장 × per ≤ 24 프레임
+  const motion = opt.motion || 'swap';
   const imgs = await Promise.all(srcs.map(loadImage));
   const boxes = imgs.map(alphaBBox);
-  const hopRoom = opt.bounce ? H * 0.07 : 0;
-  // 두 장을 같은 배율로 (크기가 튀지 않게), 캐릭터가 캔버스의 ~80% 를 차지
-  const target = (H - hopRoom) * 0.8;
-  const scale = Math.min(...boxes.map((b) => Math.min(target / b.w, target / b.h)));
-  const baseline = H / 2 + (Math.max(...boxes.map((b) => b.h)) * scale) / 2 + hopRoom / 2; // 발 위치
-
   const canvas = document.createElement('canvas');
   canvas.width = W; canvas.height = H;
   const ctx = canvas.getContext('2d', { willReadFrequently: true });
   ctx.imageSmoothingQuality = 'high';
-
   const frames = [];
-  for (let k = 0; k < imgs.length; k++) {
-    const img = imgs[k], b = boxes[k];
-    for (let f = 0; f < per; f++) {
-      const t = f / per; // 0..1
-      const hop = opt.bounce ? Math.sin(Math.PI * t) : 0; // 떴다가 내려옴
-      const land = opt.bounce ? Math.max(0, 1 - t * 4) : 0; // 키프레임 시작에 살짝 찌그러짐
-      const sx = 1 + 0.05 * land, sy = 1 - 0.06 * land;
-      const ang = opt.tilt ? (k === 0 ? -1 : 1) * (5 * Math.PI / 180) * Math.sin(Math.PI * t) : 0;
+  const push = () => { if (opt.badge) drawAiBadge(ctx, W, H); frames.push(ctx.getImageData(0, 0, W, H)); };
+
+  if (motion === 'swap') {
+    // 예전 방식: 두 그림을 같은 배율·같은 발 위치로 번갈아, 통통 튀고 살짝 기울인다
+    const per = 8;
+    const hopRoom = H * 0.07;
+    const target = (H - hopRoom) * 0.8;
+    const scale = Math.min(...boxes.map((b) => Math.min(target / b.w, target / b.h)));
+    const baseline = H / 2 + (Math.max(...boxes.map((b) => b.h)) * scale) / 2 + hopRoom / 2;
+    for (let k = 0; k < imgs.length; k++) {
+      const img = imgs[k], b = boxes[k];
+      for (let f = 0; f < per; f++) {
+        const t = f / per;
+        const hop = Math.sin(Math.PI * t);
+        const land = Math.max(0, 1 - t * 4);
+        const sx = 1 + 0.05 * land, sy = 1 - 0.06 * land;
+        const ang = (k === 0 ? -1 : 1) * (5 * Math.PI / 180) * Math.sin(Math.PI * t);
+        ctx.clearRect(0, 0, W, H);
+        ctx.save();
+        ctx.translate(W / 2, baseline - hop * hopRoom);
+        ctx.rotate(ang);
+        ctx.scale(sx * scale, sy * scale);
+        ctx.drawImage(img, b.x, b.y, b.w, b.h, -b.w / 2, -b.h, b.w, b.h);
+        ctx.restore();
+        push();
+      }
+    }
+  } else if (motion === 'tilt') {
+    // 고개 갸웃: 정면(기준) 1장 + AI 갸웃 1장. 발밑(경계 상자 아래)과 몸통 가운데(아래 1/3 의 가로 가운데)를 맞추고,
+    // 크기는 몸통 폭으로 맞춘다(머리가 기울면 키가 줄고 물음표가 붙어 경계 상자로 맞추면 크기가 튄다).
+    const [b0, b1] = boxes;
+    const t0 = torso(imgs[0], b0), t1 = torso(imgs[1], b1);
+    const s0 = Math.min(FIT / b0.w, FIT / b0.h);
+    // 몸통 폭 비율(0.85~1.15) — 단, 캔버스 밖으로 넘치지 않게 위·좌우 여유로 한 번 더 줄인다
+    const room = Math.min((FOOT_Y - 6) / b1.h, (W / 2 - 6) / Math.max(t1.cx - b1.x, b1.x + b1.w - t1.cx));
+    const s1 = Math.min(room, s0 * Math.max(0.85, Math.min(1.15, t0.w / t1.w)));
+    const place = [
+      { img: imgs[0], s: s0, fx: t0.cx, fy: b0.y + b0.h },
+      { img: imgs[1], s: s1, fx: t1.cx, fy: b1.y + b1.h },
+    ];
+    // 정면 4 · 갸웃 4 · 정면 4 · 갸웃 4 = 16프레임 → 까딱 두 번
+    for (let f = 0; f < N; f++) {
+      const p = place[Math.floor(f / 4) % 2];
       ctx.clearRect(0, 0, W, H);
       ctx.save();
-      ctx.translate(W / 2, baseline - hop * hopRoom);
-      ctx.rotate(ang);
-      ctx.scale(sx * scale, sy * scale);
-      // 경계 상자 아래-가운데를 기준점에 맞춘다
-      ctx.drawImage(img, b.x, b.y, b.w, b.h, -b.w / 2, -b.h, b.w, b.h);
+      ctx.translate(W / 2, FOOT_Y);
+      ctx.scale(p.s, p.s);
+      ctx.drawImage(p.img, -p.fx, -p.fy);
       ctx.restore();
-      if (opt.badge) drawAiBadge(ctx, W, H);
-      frames.push(ctx.getImageData(0, 0, W, H));
+      push();
+    }
+  } else {
+    // 한 장 움직임: 경계 상자를 FIT 안에 맞추고 발밑 가운데를 (W/2, FOOT_Y) 에 둔다
+    const img = imgs[0], b = boxes[0];
+    const s = Math.min(FIT / b.w, FIT / b.h);
+    const h = b.h * s;
+    const ease = (t) => Math.sin(t * 2 * Math.PI);
+    const DEG = Math.PI / 180;
+    for (let f = 0; f < N; f++) {
+      const t = f / N;
+      let ang = 0, dx = 0, dy = 0, sx = 1, sy = 1, pivotY = 0; // pivotY: 발밑에서 위로 (0 = 발밑, h/2 = 몸 가운데)
+      if (motion === 'kkadak') {
+        // 까딱까딱: 좌우로 짧게 끊어 꺾기 (motions.py 와 같은 식, 9°)
+        ang = 9 * ((t * 4) % 2 < 1 ? 1 : -1) * Math.sqrt(Math.abs(Math.sin(t * 4 * Math.PI))) * DEG;
+      } else if (motion === 'bounce') {
+        const up = Math.abs(ease(t / 2));
+        dy = -22 * up; sx = 1 + 0.06 * (1 - up); sy = 1 - 0.06 * (1 - up);
+      } else if (motion === 'sway') {
+        ang = 7 * ease(t) * DEG;
+      } else if (motion === 'heart') {
+        const k = 1 + 0.07 * Math.max(0, ease(t * 2)); sx = k; sy = k; pivotY = h / 2;
+      } else if (motion === 'shiver') {
+        dx = [-3, 3, -2, 2][f % 4]; dy = [1, -1, 0, 1][f % 4];
+      }
+      ctx.clearRect(0, 0, W, H);
+      ctx.save();
+      ctx.translate(W / 2 + dx, FOOT_Y + dy - pivotY);
+      ctx.rotate(ang);
+      ctx.scale(sx * s, sy * s);
+      // 기준점(발밑 가운데 또는 몸 가운데)이 원점에 오도록
+      ctx.drawImage(img, b.x, b.y, b.w, b.h, -b.w / 2, -b.h + pivotY / s, b.w, b.h);
+      ctx.restore();
+      push();
     }
   }
 
@@ -110,7 +200,7 @@ export async function makeGif(srcs, opt) {
   });
   gif.finish();
   const bytes = addGifComment(gif.bytes(), 'AI-generated image (AI 생성 이미지)');
-  return { blob: new Blob([bytes], { type: 'image/gif' }), bytes, frames: frames.length, width: W, height: H, transparentIndex };
+  return { blob: new Blob([bytes], { type: 'image/gif' }), bytes, frames: frames.length, width: W, height: H, transparentIndex, motion };
 }
 
 /** GIF 끝(0x3B) 앞에 Comment Extension 을 넣는다 */

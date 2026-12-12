@@ -1,13 +1,15 @@
 // 서버 함수 하나: /api/generate
 //   GET  → 지금 모드(데모/실제 AI) 알려 주기
-//   POST → { action: "base" | "revise" | "pose", ... } → { mode, images: [{ id, label, dataUrl }], note? }
+//   POST → { action: "base" | "revise" | "pose" | "tilt", ... } → { mode, images: [{ id, label, dataUrl }], note? }
 //          base 는 reference(선택): 사용자가 그린/올린 그림 PNG data URL (디코드 후 2MB 이하, 넘으면 400)
 //               styleHint(선택): 설문 답을 영어 지시로 바꾼 것 · choices(선택): { species, color, accessories } (데모가 그림에 반영)
+//          모든 action 에 style(선택): public/styles.json 의 id (예: "s12_real"). 모르는 id 는 버린다(예전 프롬프트 그대로).
+//          tilt: baseImage 를 레퍼런스로 «고개 갸웃» 1장 (실제 AI 만, 하루 한도 1장으로 셈)
 // 로컬은 server.js 가, 배포 시에는 Vercel 같은 곳이 이 파일을 (req, res) 함수로 그대로 부른다.
 'use strict';
 const { getProvider } = require('../lib/providers');
 const { resizePNG } = require('../lib/png');
-const { EMOTIONS } = require('../lib/prompts');
+const { EMOTIONS, styleById } = require('../lib/prompts');
 const { SPECIES, ACCESSORIES, COLORS } = require('../lib/demo-draw');
 
 const MAX_BODY = 12 * 1024 * 1024;
@@ -16,7 +18,7 @@ const MAX_REFERENCE = 2 * 1024 * 1024; // 그림 레퍼런스 상한 (브라우�
 
 // 실제 AI 모드 비용 보호: 하루(한국 시간 자정 기준) 이미지 생성 장 수 제한.
 //   IP 하나당 RATE_LIMIT_PER_IP_DAY(기본 15), 서버 전체 RATE_LIMIT_GLOBAL_DAY(기본 200).
-//   base·revise 는 1장, pose 는 고른 표정 수만큼 센다. 공급자 호출이 실패한 장은 돌려준다(과금되지 않으므로).
+//   base·revise·tilt 는 1장, pose 는 고른 표정 수만큼 센다. 공급자 호출이 실패한 장은 돌려준다(과금되지 않으므로).
 //   메모리 카운터라 서버를 다시 켜면 0 이 되고, 서버리스에서는 인스턴스마다 따로 센다 (README «비용 보호» 참고).
 //   RATE_LIMIT_DEMO=1 이면 데모 모드에서도 센다 (화면 시험용).
 const LIMIT_IP = Number(process.env.RATE_LIMIT_PER_IP_DAY || 15);
@@ -112,6 +114,7 @@ module.exports = async function handler(req, res) {
     const action = body.action;
     const ip = String(req.headers['x-forwarded-for'] || req.socket?.remoteAddress || 'local').split(',')[0].trim();
     const counting = !mode.demo || LIMIT_IN_DEMO;
+    const style = styleById(body.style); // 그림체: 기준·고치기·표정·갸웃 모두 같은 그림체
 
     if (action === 'base') {
       const taste = clean(body.taste, MAX_TASTE), situation = clean(body.situation, MAX_SITUATION);
@@ -122,7 +125,7 @@ module.exports = async function handler(req, res) {
       const over = counting && take(ip, 1);
       if (over) return limited(res, over);
       let r;
-      try { r = await provider.createBase({ taste, situation, reference, styleHint, choices }); } catch (e) { if (counting) giveBack(ip, 1); throw e; }
+      try { r = await provider.createBase({ taste, situation, reference, styleHint, choices, style }); } catch (e) { if (counting) giveBack(ip, 1); throw e; }
       return send(res, 200, { mode, images: [{ id: 'base', label: '기준 캐릭터', dataUrl: toDataUrl(r.png), usage: r.usage || undefined }], note: r.note, applied: r.applied, reference: r.reference });
     }
 
@@ -133,7 +136,7 @@ module.exports = async function handler(req, res) {
       const over = counting && take(ip, 1);
       if (over) return limited(res, over);
       let r;
-      try { r = await provider.revise({ basePng, revision }); } catch (e) { if (counting) giveBack(ip, 1); throw e; }
+      try { r = await provider.revise({ basePng, revision, style }); } catch (e) { if (counting) giveBack(ip, 1); throw e; }
       return send(res, 200, { mode, images: [{ id: 'base', label: '기준 캐릭터', dataUrl: toDataUrl(r.png) }], note: r.note });
     }
 
@@ -145,7 +148,7 @@ module.exports = async function handler(req, res) {
       if (over) return limited(res, over);
       // 세 장 모두 "같은 기준 그림"을 참조로 넣어 병렬 생성 → 서로 닮게
       const results = await Promise.allSettled(list.map((emotion) =>
-        provider.pose({ basePng, emotion: EMOTIONS[emotion] ? emotion : 'custom', customText: emotion })));
+        provider.pose({ basePng, emotion: EMOTIONS[emotion] ? emotion : 'custom', customText: emotion, style })));
       if (counting) giveBack(ip, results.filter((r) => r.status === 'rejected').length);
       const images = results.map((r, i) => {
         const id = list[i];
@@ -157,7 +160,17 @@ module.exports = async function handler(req, res) {
       return send(res, 200, { mode, images });
     }
 
-    return send(res, 400, { error: 'action 은 base | revise | pose 중 하나' });
+    if (action === 'tilt') {
+      if (mode.demo) return send(res, 400, { error: '고개 갸웃은 실제 AI 모드에서만 돼요' });
+      const basePng = pngFromDataUrl(body.baseImage);
+      const over = counting && take(ip, 1);
+      if (over) return limited(res, over);
+      let r;
+      try { r = await provider.tilt({ basePng, style }); } catch (e) { if (counting) giveBack(ip, 1); throw e; }
+      return send(res, 200, { mode, images: [{ id: 'tilt', label: '고개 갸웃', dataUrl: toDataUrl(r.png), usage: r.usage || undefined }] });
+    }
+
+    return send(res, 400, { error: 'action 은 base | revise | pose | tilt 중 하나' });
   } catch (err) {
     const status = err.status && err.status >= 400 && err.status < 600 ? (err.status >= 500 ? 502 : err.status) : 500;
     console.error('[generate]', err.message);
