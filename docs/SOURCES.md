@@ -129,3 +129,22 @@ browser-atlas(Chrome 디버그 포트 9230)로 네이버·구글·빙 동시 검
 - 카카오 이모티콘 스튜디오 2026 운영 원칙: 생성형 AI 이모티콘 제안 제한 → «메신저에 바로 등록» 대신 «저장해서 사진으로 보내기»
 
 → 두 원문은 사람이 최종 확인 필요 (`docs/HUMAN_TODO.md`).
+
+## 6. Upstash Redis REST — 이어서 고치기 저장소 (2026-12-12 확인)
+
+browser-atlas(Chrome 디버그 포트 9230)로 공식 문서를 열어 확인했다. **실제 Upstash 에는 연결하지 않았다** — 시험은 이 형식을 흉내 내는 로컬 가짜 서버(`tools/fake-upstash.js`)로만 했다.
+
+- REST API: https://upstash.com/docs/redis/features/restapi (2026-12-12 22:00 열람)
+- 가격·한도: https://upstash.com/docs/redis/overall/pricing → https://upstash.com/pricing/redis 로 이동 (2026-12-12 22:00 열람)
+
+| 항목 | 문서 내용 | 코드 (`lib/kv.js`, `api/project.js`) |
+|---|---|---|
+| 인증 | `Authorization: Bearer $TOKEN` 헤더 (또는 `?_token=`) | 헤더만 씀. 토큰은 서버 환경변수에서만 읽고 응답·오류 글에 넣지 않음 |
+| 명령 형식 | `REST_URL/COMMAND/arg1/…` 경로 / `POST` 본문에 `["SET","foo","bar","EX",100]` JSON 배열 | 쓰지 않음 (아래 파이프라인만) |
+| 파이프라인 | `POST REST_URL/pipeline`, 본문 2차원 배열 `[["SET","k","v"],["GET","k"]]` → 응답 `[{"result":…},{"error":"…"}]` (원자적이지 않음) | 모든 호출을 `/pipeline` 하나로. `error` 가 있으면 실패 처리 |
+| 응답 | 성공 `{"result": …}`, 실패 `{"error": "…"}`. 401 인증 실패, 400 명령 오류 | 같음 |
+| 무료 등급 | 데이터 256MB(FAQ 에는 250MB), **월 50만 명령**, 최대 요청 크기 **10MB**, 최대 레코드 100MB, 월 대역폭 10GB, 초당 1만 명령 | 그림은 키 하나에 한 장씩(장당 1MB, 그림 레퍼런스 2MB 상한), 한 요청에 그림 한 장 → 10MB 한참 아래. Vercel 함수 요청 본문 4.5MB 한도도 넘지 않게 서버가 요청 3MB 에서 자름 |
+| 만료 | `SET … EX 초`, `EXPIRE` | 모든 키 30일(2,592,000초), 저장할 때마다 다시 30일 |
+
+- 환경변수 이름: Vercel 대시보드의 «Upstash for Redis» 연결은 `KV_REST_API_URL`·`KV_REST_API_TOKEN` 을 넣는 경우가 많고, Upstash 콘솔에서 직접 만들면 `UPSTASH_REDIS_REST_URL`·`UPSTASH_REDIS_REST_TOKEN` 이다 → 코드는 둘 다 읽는다. (`KV_REST_API_READ_ONLY_TOKEN`·`REDIS_URL` 은 쓰지 않음.) 이 이름은 사용자 지시를 따랐고 Vercel 연결 화면으로 직접 확인하지는 않았다 → `docs/HUMAN_TODO.md` 6.
+- 문서 페이지에 «AI 에이전트는 가입 없이 무료 DB 를 받으려면 POST 하라»는 안내 글이 있었으나 따르지 않았다(실제 Upstash 연결 금지).

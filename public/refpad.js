@@ -23,7 +23,8 @@ export function setupRefPad({ onChange, toast }) {
   const $ = (s) => document.querySelector(s);
   const cv = $('#pad'), ctx = cv.getContext('2d', { willReadFrequently: true });
   cv.width = cv.height = PAD;
-  const st = { color: COLORS[1], size: 'mid', eraser: false, undo: [], drawing: false, last: null, dirty: false, ref: null };
+  const st = { color: COLORS[1], size: 'mid', eraser: false, undo: [], drawing: false, last: null, dirty: false, ref: null, keep: null };
+  // keep: 저장했다 불러온 그림판 그림 — 손대지 않으면 저장된 PNG 그대로 쓴다 (다시 인코딩한 PNG 가 달라 «다른 그림»으로 보고 다시 만들지 않게)
 
   const blank = () => { ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, PAD, PAD); st.dirty = false; };
   blank();
@@ -42,11 +43,12 @@ export function setupRefPad({ onChange, toast }) {
   onPress($('#padUndo'), () => {
     const snap = st.undo.pop();
     if (!snap) return;
+    st.keep = null;
     ctx.putImageData(snap.img, 0, 0); st.dirty = snap.dirty;
     if (st.ref && st.ref.source === 'pad') usePad();
   });
   onPress($('#padClear'), () => {
-    pushUndo(); blank();
+    pushUndo(); blank(); st.keep = null;
     if (st.ref && st.ref.source === 'pad') clearRef();
   });
   function syncTools() {
@@ -79,6 +81,7 @@ export function setupRefPad({ onChange, toast }) {
     e.preventDefault();
     cv.setPointerCapture?.(e.pointerId);
     pushUndo();
+    st.keep = null;
     st.drawing = true; st.last = pos(e);
     stroke(st.last, [st.last[0] + 0.01, st.last[1]]); // 점 하나
     if (!st.eraser) st.dirty = true;
@@ -99,6 +102,7 @@ export function setupRefPad({ onChange, toast }) {
   cv.addEventListener('lostpointercapture', end);
 
   function usePad() {
+    if (st.keep) return setRef(st.keep);
     if (!st.dirty) return clearRef();
     setRef({ source: 'pad', dataUrl: cv.toDataURL('image/png'), label: '그림판에 그린 그림' });
   }
@@ -140,6 +144,21 @@ export function setupRefPad({ onChange, toast }) {
     usePad: () => { usePad(); return st.ref && st.ref.source === 'pad' ? st.ref : null; },
     /** 마지막에 올린 파일을 레퍼런스로 (없으면 null) */
     useFile: () => { if (st.fileRef) setRef(st.fileRef); return st.fileRef || null; },
+    /** 새 이모티콘: 그림판·올린 그림 모두 비우기 */
+    reset: () => { blank(); st.undo = []; st.keep = null; st.fileRef = null; clearRef(); },
+    /** 저장했던 그림 레퍼런스 되살리기 (그림판 그림이면 그림판에 다시 그려 이어 그릴 수 있게) */
+    restore: (ref) => {
+      if (ref.source === 'pad') {
+        const keep = { source: 'pad', dataUrl: ref.dataUrl, label: '그림판에 그린 그림' };
+        st.keep = keep; st.dirty = true; setRef(keep);
+        const img = new Image();
+        img.onload = () => { if (st.keep !== keep) return; blank(); ctx.drawImage(img, 0, 0, PAD, PAD); st.dirty = true; };
+        img.src = ref.dataUrl;
+      } else {
+        st.fileRef = { source: 'file', dataUrl: ref.dataUrl, label: '올린 그림' };
+        setRef(st.fileRef);
+      }
+    },
   };
 }
 

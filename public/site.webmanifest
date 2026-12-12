@@ -1,0 +1,17 @@
+{
+  "name": "나만의 이모티콘",
+  "short_name": "내 이모티콘",
+  "description": "질문에 골라 답하면 나만의 이모티콘 캐릭터·표정·움직이는 이모티콘이 나와요",
+  "lang": "ko",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "theme_color": "#4553d0",
+  "background_color": "#f5f6fc",
+  "icons": [
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "maskable" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

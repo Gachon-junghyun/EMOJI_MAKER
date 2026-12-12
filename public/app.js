@@ -2,9 +2,12 @@
 //   0 시작·동의 → 1 종류 → 2 색 → 3 그림체(견본 23장) → 3.5 그림체 자세히(선택, 한 줄) → 4 성격 → 5 쓰는 곳(+기타 직접 적기) → 6 꾸미기 → 7 그림(선택)
 //   → 8 캐릭터 시안(고치기) → 9 표정 3개 고르기 → 10 글자 넣기 → 11 움직임 고르기·GIF 미리보기 → 12 완성·내려받기
 //   → (선택) 13 짝꿍 고르기 → 14 짝꿍 완성(둘이 나란히, 각각 저장)
+//   20 어디부터 고칠까요? — 시작 화면 «내 이모티콘» 카드·«번호로 찾기»·완성 화면 «고치기»에서. 고른 단계로 바로 간다.
+// 저장: 단계를 넘어갈 때마다 자동으로 이 브라우저(IndexedDB) + 서버 저장소(/api/project, 있을 때만)에 «이모티콘 번호»로 (public/store.js)
 // 서버(/api/generate)·공급자·GIF·그림판 기능은 그대로 쓰고 화면 흐름만 여기서 맡는다.
 import { makeGif, labeledPng, renderStill, composeStill, captionLayout, ensureCaptionFont, loadImage, alphaBBox, MOTIONS, CAPTION_COLORS, CAPTION_SIZES, CAPTION_DEFAULT } from './motion.js';
 import { setupRefPad } from './refpad.js';
+import * as store from './store.js';
 import { SPECIES, COLORS, PERSONAS, USES, ACCESSORIES, CAPTION_MAX, USE_TEXT_MAX, STYLE_EXTRA_MAX, surveyToPrompt, recommendEmotions, captionList, toneUse, cleanLine, colorLabel, suggestPartnerColor, partnerToPrompt } from './survey.js';
 
 const $ = (s, el = document) => el.querySelector(s);
@@ -26,6 +29,10 @@ const S = {
   capEdit: null,             // 10단계 안에서 글자 옮기기 화면을 연 그림 번호 (null = 목록)
   pk: { kind: null, color: null, species: null },      // 13단계 짝꿍 고르기
   partner: null,                                        // { sig, base, poses, gif }
+  // 저장 (이모티콘 번호)
+  pid: null, created: null, projDb: false,   // 번호 · 처음 만든 시각 · 이 번호가 서버 저장소에도 있는지
+  maxStep: 0, lastWork: 1, gifOn: false,     // 가장 멀리 간 단계 · 마지막으로 있던 단계 · 완성에 움직이는 그림을 넣었는지
+  db: false, storageFull: false,             // 서버에 저장소가 연결됐는지 · 이 브라우저 저장 공간이 찼는지
 };
 // 실제 AI 모드에서만 «AI 생성» 배지를 그림에 그린다 (데모 그림은 AI 가 그린 것이 아니다)
 const badgeOn = () => !!(S.mode && !S.mode.demo) && $('#optBadge').checked;
@@ -100,7 +107,7 @@ const GROUPS = [
 ];
 function renderProgress() {
   const g = GROUPS.findIndex((x) => x.steps.includes(S.step));
-  $('#progress').hidden = S.step === 0;
+  $('#progress').hidden = S.step === 0 || S.step === 20;
   $$('#progress li').forEach((li, i) => {
     li.className = i < g ? 'done' : i === g ? 'now' : '';
     if (i === g) li.setAttribute('aria-current', 'step'); else li.removeAttribute('aria-current');
@@ -117,6 +124,7 @@ function renderProgress() {
 function canShow(n) {
   const a = S.a;
   if (n <= 0) return true;
+  if (n === 20) return !!S.pid && $('#agree').checked; // 어디부터 고칠까요? (불러온 이모티콘이 있을 때)
   if (!$('#agree').checked) return false;
   if (n >= 2 && !a.species && !a.speciesText) return false;
   if (n >= 3 && !a.color) return false;
@@ -142,6 +150,8 @@ function show(n, dir = 1) {
   }
   $('#back').hidden = n === 0;
   renderProgress();
+  if (n >= 1 && n <= 14) { S.lastWork = n; S.maxStep = Math.max(S.maxStep, n); scheduleSave(); } // 단계를 넘어갈 때마다 자동 저장
+  renderPid();
   RENDER[n]?.();
   window.scrollTo(0, 0);
   qEl(n)?.focus({ preventScroll: true });
@@ -156,6 +166,7 @@ function go(n) {
 window.addEventListener('popstate', (e) => {
   let n = e.state && typeof e.state.step === 'number' ? e.state.step : 0;
   if (S.busy) { history.pushState({ step: S.step }, ''); return; } // 만드는 중에는 그대로
+  if (n === 20 && !canShow(20)) n = 0;
   while (n > 0 && !canShow(n)) n = Number.isInteger(n) ? n - 1 : Math.floor(n);
   if (S.step === 7 && S.refView && n === 7) S.refView = null;
   S.capEdit = null; // 글자 옮기기 화면은 뒤로 가기·앞으로 가기에서 닫는다
@@ -168,13 +179,20 @@ $('#back').addEventListener('click', () => {
   if (S.step === 10 && S.capEdit != null) { closeCapEdit(); return; } // 글자 옮기기 → 글자 목록
   history.back();
 });
+// 새 이모티콘으로: 답·그림·번호를 모두 비운다 (저장된 이모티콘은 그대로 남는다)
+function resetState() {
+  clearTimeout(saveTimer);
+  Object.assign(S.a, { species: null, speciesText: '', color: null, style: DEFAULT_STYLE, styleExtra: '', persona: null, use: null, useText: '', accessories: [], accNone: false, accDone: false });
+  Object.assign(S, { refView: null, base: null, baseSig: null, poses: [], posesSig: null, selected: [], gif: null, emoFor: null, emotions: [], motion: 'kkadak', tilt: null, tiltFor: null,
+    cap: { on: true, use: null, texts: [], idx: [], styles: [], for: null }, capEdit: null, pk: { kind: null, color: null, species: null }, partner: null, usedRef: null,
+    pid: null, created: null, projDb: false, maxStep: 0, lastWork: 1, gifOn: false });
+  refpad.reset();
+  $('#speciesText').value = ''; $('#revision').value = ''; $('#styleExtra').value = ''; $('#useText').value = '';
+  $('#optSpeed').value = '70'; $('#optBadge').checked = true;
+}
 function restart() {
   if (S.busy) return;
-  Object.assign(S.a, { species: null, speciesText: '', color: null, style: DEFAULT_STYLE, styleExtra: '', persona: null, use: null, useText: '', accessories: [], accNone: false, accDone: false });
-  Object.assign(S, { refView: null, base: null, baseSig: null, poses: [], posesSig: null, selected: [], gif: null, emoFor: null, motion: 'kkadak', tilt: null, tiltFor: null,
-    cap: { on: true, use: null, texts: [], idx: [], styles: [], for: null }, capEdit: null, pk: { kind: null, color: null, species: null }, partner: null });
-  refpad.clear();
-  $('#speciesText').value = ''; $('#revision').value = ''; $('#styleExtra').value = ''; $('#useText').value = '';
+  resetState();
   go(1);
 }
 $$('.restart').forEach((b) => b.addEventListener('click', restart));
@@ -332,6 +350,7 @@ $('#accNext').addEventListener('click', accNext);
 // 단계에 들어올 때마다 고른 표시를 다시 그린다 (뒤로 왔을 때 이전 답이 보이게)
 const pressed = (box, id) => $$('.opt, .color', box).forEach((x) => x.setAttribute('aria-pressed', x.dataset.id === id ? 'true' : 'false'));
 const RENDER = {
+  0: () => renderHome(),
   1: () => { pressed(spBox, S.a.speciesText ? 'custom' : S.a.species); $('#speciesCustom').hidden = !S.a.speciesText; },
   2: () => { const custom = /^#/.test(S.a.color || ''); pressed(colBox, custom ? '' : S.a.color); $('.custom-color').classList.toggle('on', custom); $('#colorNext').hidden = !custom; },
   3: () => pressed(stBox, S.a.style),
@@ -361,6 +380,7 @@ const RENDER = {
   12: () => renderFinal(),
   13: () => renderPartnerPick(),
   14: () => renderPartnerDone(),
+  20: () => renderEditMenu(),
 };
 
 // 숫자 키로 고르기 (1~9). 글 칸에 쓰는 중에는 무시
@@ -376,7 +396,7 @@ document.addEventListener('keydown', (e) => {
 // ---------- 0. 시작 ----------
 $('#start').addEventListener('click', () => {
   if (!$('#agree').checked) { $('#agreeMsg').hidden = false; $('#agree').focus(); return; }
-  go(1);
+  restart(); // 불러온 이모티콘을 보다 왔어도 새로 만든다
 });
 $('#agree').addEventListener('change', () => { if ($('#agree').checked) $('#agreeMsg').hidden = true; });
 
@@ -446,6 +466,7 @@ async function revise() {
     if (SAVE) await saveForCheck('base.png', j.images[0].dataUrl);
     $('#revision').value = '';
     toggleRevise(false); renderBase();
+    scheduleSave();
     toast('고쳐서 다시 뽑았어요');
   } catch (e) { if (!hitLimit(e)) toast(e.message); } finally { loading(false); }
 }
@@ -560,6 +581,7 @@ async function capPreview(i) {
 }
 $('#capYes').addEventListener('click', () => { S.cap.on = true; S.gif = null; go(11); });
 $('#capNo').addEventListener('click', () => { S.cap.on = false; S.gif = null; go(11); });
+$('#capDone').addEventListener('click', () => scheduleSave());
 
 // ---- 10단계 안: 글자 옮기기 (크게 보기) ----
 // 글자 가운데 위치는 그림 크기에 대한 비율(0~1). 그릴 때 외곽선까지 그림 밖으로 나가지 않게 막고(motion.js captionLayout),
@@ -699,6 +721,7 @@ async function ensureTilt(force) {
   try {
     const j = await api({ action: 'tilt', ...userFields(), baseImage: S.base });
     S.tilt = j.images[0].dataUrl; S.tiltFor = key;
+    scheduleSave();
     return true;
   } catch (e) { if (!hitLimit(e)) toast(e.message); return false; } finally { loading(false); }
 }
@@ -776,6 +799,7 @@ async function redoPose(i) {
     const j = await api({ action: 'pose', ...userFields(), baseImage: S.base, emotions: [S.poses[i].id] });
     S.poses[i] = j.images[0];
     if (!S.poses[i].dataUrl) S.selected = S.selected.filter((x) => x !== i);
+    scheduleSave();
   } catch (e) { if (!hitLimit(e)) toast(e.message); } finally { loading(false); renderMotion(); }
 }
 // 미리보기가 곧 결과: 만들고 있던 미리보기를 기다렸다가 그대로 완성 화면으로
@@ -784,9 +808,17 @@ $('#btnGif').addEventListener('click', async () => {
   await S.gifPromise;
   if (!S.gif) return toast(motionOf(S.motion).images === 2 ? '움직일 그림 2장을 눌러 골라 주세요.' : '움직일 그림을 눌러 골라 주세요.');
   await saveForCheck('emoticon.gif', S.gif.blob);
+  S.gifOn = true;
   go(12);
 });
-$('#skipGif').addEventListener('click', () => { updatePreview.run = (updatePreview.run || 0) + 1; S.gif = null; go(12); });
+$('#skipGif').addEventListener('click', () => { updatePreview.run = (updatePreview.run || 0) + 1; S.gif = null; S.gifOn = false; go(12); });
+// 불러온 이모티콘: GIF 는 저장하지 않고 표정 그림·움직임 설정으로 브라우저에서 다시 만든다 (AI 호출 없음)
+async function ensureGif() {
+  if (S.gif || !S.gifOn) return;
+  fitSelection();
+  S.gifPromise = updatePreview();
+  await S.gifPromise;
+}
 
 // ---------- 12. 완성 ----------
 const urls = [];
@@ -814,6 +846,8 @@ async function fillDownloads(box, { gif, poses, prefix = '', save = '', who = ''
   return out;
 }
 async function renderFinal() {
+  await ensureGif();
+  if (S.step !== 12) return;
   urls.splice(0).forEach((u) => URL.revokeObjectURL(u));
   const stage = $('#gifStage'); stage.innerHTML = '';
   const ok = S.poses.filter((p) => p.dataUrl);
@@ -831,6 +865,7 @@ async function renderFinal() {
   if (!S.gif) main.src = pngs[0].u;
 }
 $('#openPartner').addEventListener('click', () => go(13));
+$('#openEdit').addEventListener('click', () => { if (S.pid) go(20); });
 
 // ---------- 13. 짝꿍 고르기 ----------
 // 카카오 «지금 인기» 200위 중 커플(남친·여친 짝 버전) 19개 — 짝 버전 수요가 커서 완성 뒤에 한 번 더 고를 수 있게 했다.
@@ -891,6 +926,8 @@ $('#btnPartner').addEventListener('click', makePartner);
 // ---------- 14. 짝꿍 완성: 둘이 나란히, 각각 저장 ----------
 // 짝꿍 움직이는 이모티콘은 내가 고른 움직임·그림 번호·글자를 그대로 쓴다(«고개 갸웃»은 AI 원화가 하나 더 들어서 짝꿍은 «까딱까딱»).
 async function renderPartnerDone() {
+  await ensureGif();
+  if (S.step !== 14) return;
   urls.splice(0).forEach((u) => URL.revokeObjectURL(u));
   const run = (renderPartnerDone.run = (renderPartnerDone.run || 0) + 1);
   const live = () => run === renderPartnerDone.run;
@@ -926,10 +963,292 @@ async function renderPartnerDone() {
   if (!pp.gif && b[0]) pImg.src = b[0].u;
 }
 
+// ---------- 저장 · 이어서 고치기 (이모티콘 번호) ----------
+// 단계를 넘어갈 때마다(그리고 다시 뽑기·고치기 뒤에) 자동으로 저장한다. 처음 저장은 2단계(종류를 고른 뒤)에서 — 이때 번호가 생긴다.
+//   이 브라우저: IndexedDB 에 설문 답·글자·움직임·짝꿍 설정(meta) + 그림 장마다 (public/store.js)
+//   서버 저장소가 있으면: /api/project 에 그림 한 장씩(바뀐 것만) → meta 순서로. 다른 기기에서 번호로 불러온다.
+// GIF 는 저장하지 않는다 — 표정 그림·움직임·글자 설정으로 브라우저가 다시 만든다(AI 호출 없음).
+const imgHash = (u) => `${hash(u)}.${u.length}`;
+let saveTimer = null, saveChain = Promise.resolve();
+function scheduleSave(ms = 250) {
+  if (!S.pid && S.step < 2) return;
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(() => { saveChain = saveChain.then(saveNow).catch(() => {}); }, ms);
+}
+function snapshot() {
+  const imgs = {};
+  const put = (name, u) => { if (u) imgs[name] = u; };
+  put('ref', S.usedRef && S.usedRef.dataUrl); put('base', S.base);
+  S.poses.forEach((p, i) => put(`pose${i}`, p.dataUrl));
+  put('tilt', S.tilt);
+  if (S.partner) { put('pbase', S.partner.base); S.partner.poses.forEach((p, i) => put(`ppose${i}`, p.dataUrl)); }
+  const lite = (list) => list.map((p) => ({ id: p.id, label: p.label, ...(p.dataUrl ? {} : { error: p.error || '못 만들었어요' }) }));
+  const meta = {
+    v: 1, createdAt: S.created, step: S.lastWork, maxStep: S.maxStep,
+    a: { ...S.a }, refSource: S.usedRef ? S.usedRef.source : null, baseSig: S.baseSig,
+    emotions: S.emotions, emoFor: S.emoFor, poses: lite(S.poses), posesSig: S.posesSig,
+    cap: { on: S.cap.on, use: S.cap.use, texts: S.cap.texts, idx: S.cap.idx, styles: S.cap.styles, for: S.cap.for },
+    motion: S.motion, selected: S.selected, speed: $('#optSpeed').value, badge: $('#optBadge').checked, gifOn: S.gifOn, tiltFor: S.tiltFor,
+    pk: S.pk, partner: S.partner ? { sig: S.partner.sig, poses: lite(S.partner.poses) } : null,
+    imgs: Object.fromEntries(Object.entries(imgs).map(([k, u]) => [k, imgHash(u)])),
+  };
+  return { meta, imgs };
+}
+async function saveNow() {
+  if (!S.pid) {
+    if (S.step < 2) return;
+    if (S.db) { try { S.pid = await store.remote.create(); S.projDb = true; } catch { S.pid = null; } }
+    if (!S.pid) { let id; do { id = store.localId(); } while (await store.getProject(id).catch(() => null)); S.pid = id; S.projDb = false; }
+    S.created = Date.now();
+    renderPid();
+  }
+  const id = S.pid;
+  const { meta, imgs } = snapshot();
+  meta.updatedAt = Date.now();
+  let rec = (await store.getProject(id).catch(() => null)) || { id, createdAt: S.created, remote: {} };
+  const before = (rec.meta && rec.meta.imgs) || {};
+  try {
+    for (const [n, u] of Object.entries(imgs)) if (before[n] !== meta.imgs[n]) await store.putImage(id, n, u);
+    for (const n of Object.keys(before)) if (!(n in imgs)) await store.delImage(id, n);
+    rec = { ...rec, meta, updatedAt: meta.updatedAt, db: S.projDb, remote: rec.remote || {} };
+    await store.putProject(rec);
+  } catch (e) {
+    if (e && e.name === 'QuotaExceededError') S.storageFull = true;
+  }
+  if (!S.projDb) return;
+  try {
+    // 그림 먼저 (바뀐 것만, 한 장씩 — 요청 하나를 작게), 그다음 meta (meta 가 가리키는 그림이 늘 서버에 있게)
+    for (const [n, u] of Object.entries(imgs)) {
+      if (rec.remote[n] === meta.imgs[n]) continue;
+      await store.remote.putImg(id, n, u);
+      rec.remote[n] = meta.imgs[n];
+    }
+    await store.remote.putMeta(id, meta);
+    rec.remote = Object.fromEntries(Object.entries(rec.remote).filter(([n]) => n in imgs));
+    await store.putProject(rec).catch(() => {});
+  } catch (e) {
+    if (e.status === 404) { S.projDb = false; rec.db = false; await store.putProject(rec).catch(() => {}); } // 서버에서 지워졌거나 30일이 지남 → 이 브라우저에만
+  }
+}
+// 창을 닫거나 다른 앱으로 갈 때 바로 저장
+addEventListener('pagehide', () => { if (saveTimer) { clearTimeout(saveTimer); saveChain = saveChain.then(saveNow).catch(() => {}); } });
+
+/** 번호로 불러오기: 이 브라우저 것 + (서버 저장소면) 서버에서 더 새 것이 있으면 바뀐 그림만 받아 온다 */
+async function loadProject(id) {
+  let rec = await store.getProject(id).catch(() => null);
+  if (S.db && (!rec || rec.db)) {
+    let j = null;
+    try { j = await store.remote.get(id); } catch (e) {
+      if (e.status === 429 || (e.status === 404 && !rec)) throw e;
+      if (e.status === 404 && rec) { rec.db = false; await store.putProject(rec).catch(() => {}); }
+    }
+    if (j && (!rec || !rec.meta || (j.meta.updatedAt || 0) > (rec.meta.updatedAt || 0))) {
+      const meta = j.meta, names = Object.keys(meta.imgs || {});
+      const old = (rec && rec.meta && rec.meta.imgs) || {};
+      const local = rec ? await store.getImages(id, names) : {};
+      const imgs = {};
+      await Promise.all(names.map(async (n) => { imgs[n] = old[n] === meta.imgs[n] && local[n] ? local[n] : await store.remote.img(id, n); }));
+      rec = { id, meta, createdAt: meta.createdAt || Date.now(), updatedAt: meta.updatedAt || Date.now(), db: true, remote: { ...meta.imgs } };
+      try { for (const n of names) await store.putImage(id, n, imgs[n]); await store.putProject(rec); } catch (e) { if (e && e.name === 'QuotaExceededError') S.storageFull = true; }
+      return { meta, imgs, db: true };
+    }
+  }
+  if (!rec || !rec.meta) throw Object.assign(new Error('못 찾았어요'), { status: 404 });
+  return { meta: rec.meta, imgs: await store.getImages(id, Object.keys(rec.meta.imgs || {})), db: !!rec.db && S.db };
+}
+function restore(meta, imgs, id, db) {
+  resetState();
+  Object.assign(S.a, meta.a || {});
+  Object.assign(S, { pid: id, projDb: db, created: meta.createdAt || Date.now(), maxStep: meta.maxStep || 1, lastWork: meta.step || 1 });
+  S.base = imgs.base || null;
+  S.baseSig = S.base ? meta.baseSig : null;
+  S.usedRef = imgs.ref ? { source: meta.refSource === 'pad' ? 'pad' : 'file', dataUrl: imgs.ref, label: '' } : null;
+  if (S.usedRef) refpad.restore(S.usedRef);
+  S.emotions = meta.emotions || []; S.emoFor = meta.emoFor || null;
+  const poses = (list, pre) => (list || []).map((p, i) => (imgs[pre + i] ? { id: p.id, label: p.label, dataUrl: imgs[pre + i] } : { id: p.id, label: p.label, error: p.error || '못 만들었어요' }));
+  S.poses = S.base ? poses(meta.poses, 'pose') : [];
+  S.posesSig = S.poses.length ? meta.posesSig : null;
+  if (meta.cap) S.cap = { on: meta.cap.on !== false, use: meta.cap.use || null, texts: meta.cap.texts || [], idx: meta.cap.idx || [], styles: meta.cap.styles || [], for: meta.cap.for || null };
+  S.motion = meta.motion || 'kkadak'; S.selected = meta.selected || []; S.gifOn = !!meta.gifOn;
+  S.tilt = imgs.tilt || null; S.tiltFor = S.tilt ? meta.tiltFor : null;
+  $('#optSpeed').value = ['90', '70', '50'].includes(String(meta.speed)) ? String(meta.speed) : '70';
+  $('#optBadge').checked = meta.badge !== false;
+  S.pk = { kind: null, color: null, species: null, ...(meta.pk || {}) };
+  S.partner = meta.partner && imgs.pbase ? { sig: meta.partner.sig, base: imgs.pbase, poses: poses(meta.partner.poses, 'ppose'), gif: null } : null;
+  $('#speciesText').value = S.a.speciesText || '';
+  if (/^#[0-9a-f]{6}$/i.test(S.a.color || '')) $('#colorInput').value = S.a.color;
+}
+async function openProject(id) {
+  if (S.busy) return;
+  loading(true, '불러오는 중…');
+  try {
+    const { meta, imgs, db } = await loadProject(id);
+    restore(meta, imgs, id, db);
+    $('#agree').checked = true;
+    loading(false);
+    go(20);
+  } catch (e) { loading(false); throw e; }
+}
+
+// ---- 번호 표시: 머리 줄 이름 옆 · 완성 화면. 누르면 복사 ----
+function renderPid() {
+  const top = $('#pidTop'), done = $('#pidDone');
+  top.hidden = !S.pid || S.step === 0;
+  done.hidden = !S.pid;
+  if (!S.pid) return;
+  if (!top.dataset.copied) { top.textContent = S.pid; top.setAttribute('aria-label', `이모티콘 번호 ${S.pid} — 눌러서 복사`); }
+  if (!done.dataset.copied) { done.textContent = `이모티콘 번호 ${S.pid}`; done.setAttribute('aria-label', `이모티콘 번호 ${S.pid} — 눌러서 복사`); }
+}
+async function copyPid(btn) {
+  if (!S.pid) return;
+  try { await navigator.clipboard.writeText(S.pid); } catch {
+    const t = document.createElement('textarea'); t.value = S.pid; t.setAttribute('readonly', ''); t.style.position = 'fixed'; t.style.opacity = '0';
+    document.body.appendChild(t); t.select(); try { document.execCommand('copy'); } catch { /* 복사 못 함 */ } t.remove();
+  }
+  btn.dataset.copied = '1'; btn.textContent = '복사했어요';
+  clearTimeout(btn._t); btn._t = setTimeout(() => { delete btn.dataset.copied; renderPid(); }, 1600);
+}
+$('#pidTop').addEventListener('click', (e) => copyPid(e.currentTarget));
+$('#pidDone').addEventListener('click', (e) => copyPid(e.currentTarget));
+
+// ---- 0. 시작 화면: 내 이모티콘 · 번호로 찾기 · 지우기 ----
+const two = (n) => String(n).padStart(2, '0');
+const fmtDay = (t) => { const d = new Date(t || Date.now()); return `${d.getMonth() + 1}월 ${d.getDate()}일`; };
+const fmtDate = (t) => { const d = new Date(t || Date.now()); return `${fmtDay(t)} ${two(d.getHours())}:${two(d.getMinutes())}`; };
+let homeList = [];
+async function renderHome() {
+  const run = (renderHome.run = (renderHome.run || 0) + 1);
+  let list = await store.listProjects().catch(() => []);
+  // 30일 지난 것은 이 브라우저에서도 지운다 (서버 저장소도 30일 만료)
+  const old = Date.now() - store.KEEP_DAYS * 86400e3;
+  for (const r of list) if ((r.updatedAt || 0) < old) await store.deleteLocal(r.id).catch(() => {});
+  list = list.filter((r) => (r.updatedAt || 0) >= old && r.meta);
+  const thumbs = await Promise.all(list.map((r) => store.getImage(r.id, 'base').catch(() => null)));
+  if (run !== renderHome.run) return;
+  homeList = list;
+  $('#mine').hidden = !list.length;
+  $('#examples').hidden = !!list.length;
+  $('#start').textContent = list.length ? '새로 만들기' : '시작하기';
+  if (list.length) $('#agree').checked = true; // 이 브라우저에서 동의하고 만든 적이 있다
+  const box = $('#mineCards'); box.innerHTML = '';
+  list.forEach((r, k) => {
+    const a = (r.meta && r.meta.a) || {};
+    const row = document.createElement('div');
+    row.className = 'pcard'; row.setAttribute('role', 'listitem'); row.dataset.id = r.id;
+    const open = document.createElement('button');
+    open.type = 'button'; open.className = 'popen';
+    const sp = SPECIES.find((x) => x.id === a.species);
+    const col = COLORS.find((x) => x.id === a.color);
+    const fill = col ? col.hex : /^#[0-9a-f]{6}$/i.test(a.color || '') ? a.color : '#eceefc';
+    open.innerHTML = (thumbs[k]
+      ? `<span class="stage checker"><img alt="" src="${thumbs[k]}"></span>`
+      : `<span class="stage nobase" style="background:${esc(fill)}"><span class="ptag">${esc(sp ? sp.ko : a.speciesText || '')}</span></span>`)
+      + `<span class="pinfo"><span class="pnum">${esc(r.id)}</span><span class="pdate">${fmtDay(r.updatedAt)}</span></span>`;
+    open.setAttribute('aria-label', `이모티콘 ${r.id}, ${fmtDate(r.updatedAt)} — 열어서 고치기`);
+    open.addEventListener('click', () => openProject(r.id).catch((e) => toast(e.status === 429 ? '잠시 뒤에 다시 열어 주세요' : '열지 못했어요. 다시 눌러 주세요')));
+    // 지우기: 한 번 더 눌러 확인 (버튼 글자가 «정말 지울까요?»로 바뀐다)
+    const del = document.createElement('button');
+    del.type = 'button'; del.className = 'btn small pdel'; del.textContent = '지우기';
+    del.setAttribute('aria-label', `이모티콘 ${r.id} 지우기`);
+    del.addEventListener('click', async () => {
+      if (!del.dataset.armed) {
+        del.dataset.armed = '1'; del.textContent = '정말 지울까요?'; del.setAttribute('aria-label', `이모티콘 ${r.id} 정말 지울까요? 한 번 더 누르면 지워요`);
+        clearTimeout(del._t); del._t = setTimeout(() => { delete del.dataset.armed; del.textContent = '지우기'; del.setAttribute('aria-label', `이모티콘 ${r.id} 지우기`); }, 4000);
+        return;
+      }
+      clearTimeout(del._t);
+      await deleteProject(r.id);
+    });
+    row.append(open, del);
+    box.appendChild(row);
+  });
+  renderCleanup();
+}
+async function deleteProject(id) {
+  const rec = await store.getProject(id).catch(() => null);
+  if (rec && rec.db && S.db) {
+    try { await store.remote.del(id); } catch (e) { if (e.status !== 404) { toast('지우지 못했어요. 다시 눌러 주세요'); return; } }
+  }
+  await store.deleteLocal(id).catch(() => {});
+  if (S.pid === id) resetState();
+  S.storageFull = false;
+  await renderHome();
+  $('#mineCards .popen')?.focus();
+}
+// 이 브라우저 저장 공간이 거의 찼으면(80% 넘음, 또는 저장이 막힘) 오래된 것부터 지우자고 버튼 글자로 알린다
+async function renderCleanup() {
+  const est = await store.estimate();
+  const near = !!est && est.usage / est.quota > 0.8;
+  $('#cleanup').hidden = !((S.storageFull || near) && homeList.length);
+}
+$('#cleanup').addEventListener('click', async () => {
+  const oldest = homeList[homeList.length - 1];
+  if (oldest) await deleteProject(oldest.id);
+});
+// 번호로 찾기 — 서버 저장소가 없으면 이 브라우저 안에서만 찾는다 (버튼 글자 «이 브라우저에서 찾기»)
+const findLabel = () => (S.db ? '번호로 찾기' : '이 브라우저에서 찾기');
+function setFind(text, bad) {
+  $('#findBtn').textContent = text || findLabel();
+  $('#findId').setAttribute('aria-invalid', String(!!bad));
+}
+$('#findId').addEventListener('input', (e) => {
+  const v = store.formatIdInput(e.target.value);
+  if (v !== e.target.value) e.target.value = v;
+  setFind();
+});
+$('#findForm').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  if (S.busy) return;
+  const inp = $('#findId');
+  const id = store.normId(inp.value);
+  if (!id) { setFind('번호 6자리를 적어 주세요', true); inp.focus(); return; }
+  if (!$('#agree').checked) { $('#agreeMsg').hidden = false; $('#agree').focus(); return; }
+  setFind('찾는 중…');
+  try {
+    await openProject(id);
+    inp.value = ''; setFind();
+  } catch (err) {
+    setFind(err.status === 429 ? '잠시 뒤에 다시 찾아 주세요' : err.status === 404 ? '못 찾았어요 · 번호를 확인해 주세요' : '찾지 못했어요 · 다시 눌러 주세요', true);
+    inp.focus();
+  }
+});
+
+// ---- 20. 어디부터 고칠까요? ----
+// 앞 단계(종류~그림)를 바꾸면 그 뒤에 만든 그림이 달라져야 하므로 «이 단계부터 다시 만들어요»를 버튼 글자로 알린다.
+// (실제 AI 모드에서는 다시 만드는 장수만큼 하루 한도에 센다 — 서버 /api/generate 가 원래대로 센다.) 글자·움직임은 다시 만들지 않고 바로.
+const EDIT_STEPS = [[1, '종류'], [2, '색'], [3, '그림체'], [3.5, '그림체 자세히'], [4, '성격'], [5, '쓰는 곳'], [6, '꾸미기'], [7, '그림으로 알려 주기'],
+  [8, '캐릭터 시안'], [9, '표정'], [10, '글자'], [11, '움직임'], [12, '완성 화면'], [13, '짝꿍']];
+const stepTitle = (n) => (EDIT_STEPS.find(([k]) => k === n) || EDIT_STEPS.find(([k]) => k === Math.floor(n)) || [0, '처음'])[1];
+function renderEditMenu() {
+  const th = $('#editThumb');
+  th.hidden = !S.base;
+  th.innerHTML = S.base ? `<img alt="불러온 이모티콘의 기준 캐릭터" src="${S.base}">` : '';
+  const box = $('#editSteps'); box.innerHTML = '';
+  const add = (id, t, sub, n) => {
+    const b = optButton({ id, t, onPick: () => go(n) });
+    if (sub) b.insertAdjacentHTML('beforeend', `<span class="s">${esc(sub)}</span>`);
+    box.appendChild(b);
+  };
+  const last = S.lastWork === 14 ? 12 : S.lastWork;
+  if (last && canShow(last)) add('resume', '이어서 하기', `${stepTitle(last)}부터`, last);
+  const hasPoses = S.poses.some((p) => p.dataUrl);
+  for (const [n, t] of EDIT_STEPS) {
+    if (n > Math.max(S.maxStep, 1) || !canShow(n)) continue;
+    let sub = '';
+    if (n <= 7 && S.base) sub = '이 단계부터 다시 만들어요';
+    else if ((n === 8 || n === 9) && hasPoses) sub = '이 단계부터 다시 만들어요';
+    else if (n === 10 || n === 11) sub = '다시 만들지 않고 바로 고쳐요';
+    else if (n === 13 && S.partner) sub = '짝꿍만 다시 만들어요';
+    add(String(n), t, sub, n);
+  }
+}
+
 // ---------- 시작 ----------
 async function init() {
   history.replaceState({ step: 0 }, '');
   show(0);
+  // 서버 저장소가 있으면 번호로 다른 기기에서도 찾고, 없으면 이 브라우저 안에서만 (버튼 글자로만 알린다)
+  store.remote.info().then((j) => { S.db = !!j.db; setFind(); });
   // 그림체 목록: 서버 프롬프트와 같은 파일(public/styles.json)에서 id·이름만 쓴다
   fetch('styles.json').then((r) => r.json()).then((list) => { S.styles = list.map(({ id, label, popular }) => ({ id, label, popular: !!popular })); buildStyles(); })
     .catch(() => toast('그림체 목록을 불러오지 못했어요. 새로 고쳐 주세요.'));

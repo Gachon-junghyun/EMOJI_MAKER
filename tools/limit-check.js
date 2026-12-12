@@ -30,6 +30,8 @@ async function main() {
     await send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 900, deviceScaleFactor: 1, mobile: false });
     // 페이지 스크립트보다 먼저: /api/generate POST 수를 센다
     await send('Page.addScriptToEvaluateOnNewDocument', { source: `window.__posts=[];const f=window.fetch;window.fetch=function(u,o){if(String(u).includes('/api/generate')&&o&&o.method==='POST'){try{window.__posts.push(JSON.parse(o.body).action)}catch(e){}}return f.apply(this,arguments)};` });
+    // 저장된 «내 이모티콘»이 있으면 시작 화면이 달라지므로(동의 자동 체크·카드) 이 주소의 브라우저 저장소를 비우고 시작
+    await send('Storage.clearDataForOrigin', { origin: new URL(APP).origin, storageTypes: 'indexeddb' }).catch(() => {});
     await send('Page.navigate', { url: APP });
     await until(`document.readyState==='complete' && !!document.querySelector('#start')`);
     await sleep(300);
