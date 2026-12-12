@@ -1,11 +1,15 @@
 // 설문형 단계 화면 0→12(+짝꿍 13·14) 를 끝까지 실제로 눌러 보는 시험 (로컬 검증 전용, 외부 의존성 없음).
 //   준비: node server.js --save  (다른 창)  +  디버그 포트로 띄운 Chrome (기본 9230)
-//   실행: node tools/e2e-reference.js [draw|upload|skip|all] [--phone] [--port=9230] [--shots]
+//   실행: node tools/e2e-reference.js [draw|upload|skip|custom|all] [--phone] [--port=9230] [--shots]
 //     draw   : 1~6 답(3 그림체: 두 묶음·견본 23장 끝까지 스크롤) → 7 «직접 그리기»(마우스/터치로 그림판) → 8 → 9
 //              → 10 추천 글자 그대로 «이 글자로 넣기» → 11 움직임 다섯 가지 + «두 장 번갈아»(카드 하나 다시 뽑기, 그림 바꾸기)
 //              → 12 → 13 짝꿍 «같은 동물, 다른 색»(추천 색) → 14 둘이 나란히, 내려받기 8개
 //     upload : 7 «그림 올리기»(브라우저에서 만든 JPG) · 10 쓰는 곳을 «연인»으로 바꾸고 글 하나 고치고 하나 지우기 · 13 «다른 동물» 곰
 //     skip   : 1 «직접 쓰기» + 2 «직접 고르기» 색 + 7 «건너뛰기» + 8 «한 줄로 고치기» + 뒤로 가기 두 번 · 10 «글자 없이» · 짝꿍 안 만듦
+//     custom : 3.5 «그림체 자세히» 한 줄 적기 · 5 «기타 — 직접 적기»(빈 채로 못 넘어감 확인) · 9 표정 바꾸기(슬픔·졸림)
+//              → 10 «다른 말»로 «잘자!»·«힝..» → 1번 그림 글자를 끌어 옮기고(마우스·터치) 화살표 키 2번 · 크게 · 빨강 · «세 장 모두 이 위치로»
+//              → 3번 그림 «처음 위치로» → PNG 3장·GIF·짝꿍 GIF 에서 빨간 글자 영역의 가운데 좌표를 재어 옮긴 자리인지 확인
+//              요청 본문: 모든 /api/generate POST 에 styleExtra·useText 가 실렸는지 (draw·upload·skip 은 «건너뛰기» → 없어야)
 //   글자 확인: GIF 첫 프레임·저장 PNG 의 위쪽 띠에서 글자색(#1d2045) 줄 높이를 잰다 (360 GIF 최소 글자 높이 28px 이상).
 //   --shots : 단계마다 화면 캡처를 docs/screens/<경우>-<phone|desktop>-<단계>.png 로 저장
 // 단계마다 화면 검사: 가로 넘침, 화면 밖으로 잘린 요소, 글자 넘침, 44px 보다 작은 버튼, 남은 상자,
@@ -38,7 +42,15 @@ const CASES = {
     caption: { mode: 'edit', use: 'couple', set: [0, '좋아좋아'], clear: 1 }, partner: { kind: 'species', species: 'bear' } },
   skip: { speciesText: '펭귄', colorHex: '#5aa7c9', style: 's20_line', persona: 'chic', use: 'work', acc: ['hat', 'leaf'], ref: 'skip', revise: '눈을 더 크게', motion: 'kkadak',
     caption: { mode: 'none' } },
+  custom: { species: 'cat', color: 'yellow', style: 's15_derp', styleExtra: '선은 굵고 삐뚤빼뚤하게, 색연필 느낌', persona: 'gentle', use: 'custom', useText: '동아리 단톡에서 개발자 밈',
+    acc: [], ref: 'skip', emoSwap: ['thanks', 'sad'], motion: 'kkadak',
+    caption: { mode: 'style', more: [[0, '잘자!'], [2, '힝..']], drag: [0.3, 0.78], keys: 2, size: 'l', color: 'red' }, partner: { kind: 'color' } },
 };
+// 빨강 글자색 (motion.js CAPTION_COLORS red #e0262f) 픽셀: 개수 · 가운데 · 높이 — 데모 입 색 (200,70,90) 은 안 걸리게 좁게
+const RED_INK = `(rgba, w, h) => { let n = 0, sx = 0, sy = 0, y0 = h, y1 = -1; for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const i = (y * w + x) * 4;
+  if (rgba[i + 3] > 200 && Math.abs(rgba[i] - 224) < 26 && Math.abs(rgba[i + 1] - 38) < 26 && Math.abs(rgba[i + 2] - 47) < 26) { n++; sx += x; sy += y; if (y < y0) y0 = y; if (y > y1) y1 = y; } }
+  return n ? { n, cx: sx / n / w, cy: sy / n / h, hpx: y1 - y0 + 1 } : { n: 0 }; }`;
+const redInk = eval(RED_INK);
 const POPULAR = 's21_softline,s22_pastel,s15_derp,s23_photoface,s08_cartoon,s01_kawaii';
 // 글자색(#1d2045) 픽셀이 3개 이상인 줄의 위아래 범위 (위쪽 띠 안에서) = 그려진 글자 높이
 const INK_ROWS = `(rgba, w, h, band) => { let y0 = -1, y1 = -1; for (let y = 0; y < band; y++) { let n = 0;
@@ -196,6 +208,8 @@ async function run(kind) {
     await send('Page.enable');
     await send('Page.bringToFront'); // 뒤에 깔린 탭은 타이머·그리기가 느려져 누르기를 놓친다 (같은 Chrome 을 다른 작업과 같이 쓸 때)
     await send('Emulation.setFocusEmulationEnabled', { enabled: true });
+    // 페이지 스크립트보다 먼저: /api/generate POST 본문에서 action · styleExtra · useText 를 적어 둔다
+    await send('Page.addScriptToEvaluateOnNewDocument', { source: `window.__reqs=[];const __f=window.fetch;window.fetch=function(u,o){if(String(u).includes('/api/generate')&&o&&o.method==='POST'){try{const b=JSON.parse(o.body);window.__reqs.push({action:b.action,styleExtra:b.styleExtra,useText:b.useText})}catch(e){}}return __f.apply(this,arguments)};` });
     await send('Page.navigate', { url: APP });
     await until(`document.readyState==='complete' && document.querySelector('#mode').textContent==='데모'`, '페이지 로드 (데모 모드)');
     await sleep(300);
@@ -248,9 +262,38 @@ async function run(kind) {
     await check('03-style');
     await tap(`#optStyles [data-id="${C.style}"]`);
 
+    // 3.5 그림체 자세히 (선택): 예시는 입력칸 안 흐린 글로만, 적어야 «이 느낌으로»가 보이고, «건너뛰기»는 늘 있다
+    await waitStep(3.5);
+    const se = await ev(`({ ph: document.querySelector('#styleExtra').placeholder, max: document.querySelector('#styleExtra').maxLength, next: document.querySelector('#styleExtraNext').hidden, skip: !!document.querySelector('#styleSkip').offsetParent, stage: document.querySelector('#stageName').textContent })`);
+    if (se.ph !== '선은 굵고 삐뚤빼뚤하게, 색연필 느낌' || se.max !== 80 || !se.next || !se.skip) issues.push(`[03c] 그림체 자세히 화면이 다름: ${JSON.stringify(se)}`);
+    if (se.stage !== '캐릭터 · 3/7') issues.push(`[03c] 단계 이름이 «캐릭터 · 3/7» 가 아님: ${se.stage}`);
+    if (C.styleExtra) {
+      await type('#styleExtra', C.styleExtra);
+      await sleep(100);
+      if (await ev(`document.querySelector('#styleExtraNext').hidden`)) issues.push('[03c] 적었는데 «이 느낌으로»가 안 보임');
+      await check('03c-style-extra');
+      await tap('#styleExtraNext');
+    } else { await check('03c-style-extra'); await tap('#styleSkip'); }
+
     // 4. 성격 · 5. 쓰는 곳
     await waitStep(4); await check('04-persona'); await tap(`#optPersona [data-id="${C.persona}"]`);
-    await waitStep(5); await check('05-use'); await tap(`#optUse [data-id="${C.use}"]`);
+    await waitStep(5); await check('05-use');
+    if (C.use === 'custom') {
+      // 기타 — 직접 적기: 빈 채로는 다음으로 못 간다 (버튼 글로 안내)
+      await tap('#optUse [data-id="custom"]');
+      await sleep(150);
+      const b0 = await ev(`({ t: document.querySelector('#useNext').textContent, d: document.querySelector('#useNext').getAttribute('aria-disabled'), max: document.querySelector('#useText').maxLength })`);
+      if (b0.t !== '어떤 상황인지 적어 주세요' || b0.d !== 'true' || b0.max !== 60) issues.push(`[05b] 빈 기타 칸 버튼이 다름: ${JSON.stringify(b0)}`);
+      await check('05b-use-custom-empty');
+      await tap('#useNext'); await sleep(400);
+      if (await step() !== 5) issues.push('[05b] 빈 기타 칸인데 다음으로 넘어감');
+      await type('#useText', C.useText);
+      await sleep(100);
+      const b1 = await ev(`document.querySelector('#useNext').textContent + '|' + document.querySelector('#useNext').getAttribute('aria-disabled')`);
+      if (b1 !== '다음|false') issues.push(`[05b] 적은 뒤 버튼이 다름: ${b1}`);
+      await check('05b-use-custom');
+      await tap('#useNext');
+    } else await tap(`#optUse [data-id="${C.use}"]`);
 
     // 6. 꾸미기
     await waitStep(6);
@@ -341,6 +384,7 @@ async function run(kind) {
     // 9. 표정
     await waitStep(9);
     const rec = await ev(`[...document.querySelectorAll('#emotions .chip[aria-pressed=true]')].map(b=>b.textContent).join(',')`);
+    if (C.emoSwap) { await tap(`#emotions [data-id="${C.emoSwap[0]}"]`); await tap(`#emotions [data-id="${C.emoSwap[1]}"]`); }
     await check('09-emotions');
     await tap('#btnPoses');
 
@@ -348,10 +392,98 @@ async function run(kind) {
     await waitStep(10);
     await until(`[...document.querySelectorAll('#caps .caprow img')].length===3 && [...document.querySelectorAll('#caps .caprow img')].every(i=>i.src.startsWith('data:image/png'))`, '글자 미리보기 3장');
     const capUse = await ev(`[...document.querySelectorAll('#capUse .chip[aria-pressed=true]')].map(b=>b.dataset.id).join(',')`);
-    if (capUse !== C.use) issues.push(`[10] 쓰는 곳이 설문 답(${C.use})으로 골라져 있지 않음: ${capUse}`);
+    const wantUseBtn = C.use === 'custom' ? 'friends' : C.use; // 기타 «동아리 단톡에서 개발자 밈» → 낱말 «동아리·단톡» → 친구 단톡 말투
+    if (capUse !== wantUseBtn) issues.push(`[10] 쓰는 곳이 설문 답(${wantUseBtn})으로 골라져 있지 않음: ${capUse}`);
     const capRec = await ev(`[...document.querySelectorAll('#caps input')].map(i=>i.value).join(',')`);
     await check('10-caption');
     const cap = C.caption;
+    const capEdit = {};
+    if (cap.mode === 'style') {
+      // «다른 말»: 표정마다 다음 추천으로
+      for (const [k, want] of cap.more) {
+        await tap(`#caps .caprow:nth-child(${k + 1}) .more`);
+        await sleep(200);
+        const v = await ev(`document.querySelector('#caps .caprow:nth-child(${k + 1}) input').value`);
+        if (v !== want) issues.push(`[10] «다른 말» 뒤 ${k + 1}번 글이 «${want}» 가 아님: ${v}`);
+      }
+      await sleep(300);
+      await check('10b-caption-more');
+      // 그림 밖으로 못 나가게 막는지: 2번 그림 글자를 Shift+화살표(8%)로 오른쪽 끝 너머까지 12번 밀기 (뒤에서 «세 장 모두»가 덮어쓴다)
+      await tap('#caps .caprow:nth-child(2) .capimg');
+      await until(`!document.querySelector('#capEdit').hidden && !!document.querySelector('#capCanvas').dataset.x`, '2번 글자 옮기기');
+      await sleep(200);
+      await ev(`document.querySelector('#capCanvas').focus(), true`);
+      for (let k = 0; k < 12; k++) {
+        await send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'ArrowRight', code: 'ArrowRight', windowsVirtualKeyCode: 39, modifiers: 8 });
+        await send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'ArrowRight', code: 'ArrowRight', windowsVirtualKeyCode: 39, modifiers: 8 });
+        await send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'ArrowDown', code: 'ArrowDown', windowsVirtualKeyCode: 40, modifiers: 8 });
+        await send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'ArrowDown', code: 'ArrowDown', windowsVirtualKeyCode: 40, modifiers: 8 });
+      }
+      await sleep(100);
+      // 글자 색(남색) 픽셀이 오른쪽·아래 끝 3px 줄에 하나도 없어야 한다 (흰 외곽선까지 그림 안)
+      capEdit.edge = await ev(`(()=>{const c=document.querySelector('#capCanvas'),W=c.width,H=c.height,x=c.getContext('2d');
+        const cnt=(d)=>{let n=0;for(let i=0;i<d.length;i+=4)if(d[i+3]>0&&d[i]>200&&d[i+1]>200&&d[i+2]>200)n++;return n};
+        return {x:Number(c.dataset.x),y:Number(c.dataset.y),rightWhite:cnt(x.getImageData(W-2,0,2,H).data),bottomWhite:cnt(x.getImageData(0,H-2,W,2).data)}})()`);
+      if (!(capEdit.edge.x < 0.95 && capEdit.edge.y < 0.97) || capEdit.edge.rightWhite || capEdit.edge.bottomWhite) issues.push(`[10c] 글자가 그림 밖으로 나감: ${JSON.stringify(capEdit.edge)}`);
+      await tap('#capDone');
+      await until(`document.querySelector('#capEdit').hidden`, '글자 목록으로 (0)');
+      await sleep(300);
+      // 1번 그림을 누르면 크게 보며 글자 옮기기
+      await tap('#caps .caprow:nth-child(1) .capimg');
+      await until(`!document.querySelector('#capEdit').hidden && !!document.querySelector('#capCanvas').dataset.x`, '글자 옮기기 화면');
+      await sleep(300);
+      await check('10c-caption-edit');
+      const cv = async () => ev(`(()=>{const el=document.querySelector('#capCanvas'); el.scrollIntoView({block:'center'}); const r=el.getBoundingClientRect(); return {x:r.left,y:r.top,w:r.width,h:r.height,sx:Number(el.dataset.x),sy:Number(el.dataset.y)}})()`);
+      let r = await cv();
+      await sleep(150); r = await cv();
+      const from = { x: r.x + r.sx * r.w, y: r.y + r.sy * r.h }, to = { x: r.x + cap.drag[0] * r.w, y: r.y + cap.drag[1] * r.h };
+      const pts = Array.from({ length: 11 }, (_, k) => ({ x: from.x + (to.x - from.x) * k / 10, y: from.y + (to.y - from.y) * k / 10 }));
+      if (PHONE) {
+        await send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [pts[0]] });
+        for (const p of pts.slice(1)) { await send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [p] }); await sleep(16); }
+        await send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+      } else {
+        await send('Input.dispatchMouseEvent', { type: 'mouseMoved', ...pts[0] });
+        await send('Input.dispatchMouseEvent', { type: 'mousePressed', ...pts[0], button: 'left', buttons: 1, clickCount: 1 });
+        for (const p of pts.slice(1)) { await send('Input.dispatchMouseEvent', { type: 'mouseMoved', ...p, button: 'left', buttons: 1 }); await sleep(16); }
+        await send('Input.dispatchMouseEvent', { type: 'mouseReleased', ...pts[10], button: 'left', buttons: 0, clickCount: 1 });
+      }
+      await sleep(200);
+      const afterDrag = await ev(`({x:Number(document.querySelector('#capCanvas').dataset.x),y:Number(document.querySelector('#capCanvas').dataset.y)})`);
+      capEdit.drag = afterDrag;
+      if (Math.abs(afterDrag.x - cap.drag[0]) > 0.02 || Math.abs(afterDrag.y - cap.drag[1]) > 0.02) issues.push(`[10c] 끌어 옮긴 위치가 다름: ${JSON.stringify(afterDrag)} (원한 곳 ${cap.drag})`);
+      // 키보드: 화살표 오른쪽 2번 = 2% × 2
+      await ev(`document.querySelector('#capCanvas').focus(), true`);
+      for (let k = 0; k < cap.keys; k++) {
+        await send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'ArrowRight', code: 'ArrowRight', windowsVirtualKeyCode: 39 });
+        await send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'ArrowRight', code: 'ArrowRight', windowsVirtualKeyCode: 39 });
+      }
+      await sleep(100);
+      const afterKey = await ev(`({x:Number(document.querySelector('#capCanvas').dataset.x),y:Number(document.querySelector('#capCanvas').dataset.y)})`);
+      capEdit.key = afterKey;
+      if (Math.abs(afterKey.x - (afterDrag.x + 0.02 * cap.keys)) > 0.002 || afterKey.y !== afterDrag.y) issues.push(`[10c] 화살표 키로 안 옮겨짐: ${JSON.stringify(afterKey)}`);
+      await tap(`#capSizes [data-id="${cap.size}"]`);
+      await tap(`#capColors [data-id="${cap.color}"]`);
+      const st = await ev(`({ size: document.querySelector('#capCanvas').dataset.size, color: document.querySelector('#capCanvas').dataset.color, pressed: [...document.querySelectorAll('#capSizes [aria-pressed=true], #capColors [aria-pressed=true]')].map(b=>b.dataset.id).join(',') })`);
+      if (st.size !== cap.size || st.color !== cap.color || st.pressed !== `${cap.size},${cap.color}`) issues.push(`[10c] 크기·색이 안 바뀜: ${JSON.stringify(st)}`);
+      await sleep(300);
+      await check('10d-caption-moved');
+      await tap('#capAll');
+      await tap('#capDone');
+      await until(`document.querySelector('#capEdit').hidden && !document.querySelector('#capList').hidden`, '글자 목록으로');
+      // 3번 그림: «처음 위치로» (크기·색은 «세 장 모두»로 받은 그대로)
+      await tap('#caps .caprow:nth-child(3) .capimg');
+      await until(`!document.querySelector('#capEdit').hidden`, '3번 글자 옮기기');
+      await sleep(200);
+      await tap('#capReset');
+      await sleep(150);
+      capEdit.reset = await ev(`({x:Number(document.querySelector('#capCanvas').dataset.x),y:Number(document.querySelector('#capCanvas').dataset.y),size:document.querySelector('#capCanvas').dataset.size,color:document.querySelector('#capCanvas').dataset.color})`);
+      if (capEdit.reset.x !== 0.5 || capEdit.reset.y < 0.13 || capEdit.reset.y > 0.14 || capEdit.reset.color !== cap.color) issues.push(`[10c] «처음 위치로»가 이상함: ${JSON.stringify(capEdit.reset)}`);
+      await tap('#capDone');
+      await until(`document.querySelector('#capEdit').hidden`, '글자 목록으로 (2)');
+      await sleep(500);
+      await check('10e-caption-list-moved');
+    }
     if (cap.mode === 'edit') {
       await tap(`#capUse [data-id="${cap.use}"]`);
       const after = await ev(`[...document.querySelectorAll('#caps input')].map(i=>i.value).join(',')`);
@@ -376,11 +508,19 @@ async function run(kind) {
     const gifInk = (sel) => ev(`(async () => { const img = new Image(); img.src = document.querySelector(${JSON.stringify(sel)}).src; await img.decode();
       const c = document.createElement('canvas'); c.width = 360; c.height = 360; const x = c.getContext('2d'); x.drawImage(img, 0, 0);
       const d = x.getImageData(0, 0, 360, 360).data; const badge = (() => { let n = 0; for (let y = 320; y < 360; y++) for (let k = 280; k < 360; k++) { const i = (y * 360 + k) * 4; if (d[i+3] > 200 && d[i] > 230 && d[i+1] > 230 && d[i+2] > 230) n++; } return n; })();
-      return { ink: (${INK_ROWS})(d, 360, 360, 100), capPx: Number(document.querySelector('#gifPreview').dataset.capPx || 0), badge }; })()`);
+      return { ink: (${INK_ROWS})(d, 360, 360, 100), red: (${RED_INK})(d, 360, 360), capPx: Number(document.querySelector('#gifPreview').dataset.capPx || 0), badge }; })()`);
     const gi = await gifInk('#gifPreview img');
     const wantCap = cap.mode !== 'none';
     console.log(`GIF 첫 프레임 글자 높이: 그려진 줄 ${gi.ink}px (measureText ${gi.capPx}px) · «${capFinal}» ${wantCap ? '' : '(글자 없이)'}`);
-    if (wantCap && gi.ink < 28) issues.push(`[11] GIF 글자가 너무 작거나 없음: ${gi.ink}px`);
+    // 옮긴 글자(빨강·크게): GIF 첫 프레임의 빨간 글자 가운데가 옮긴 자리(1번 그림)인지
+    const movedAt = cap.mode === 'style' ? capEdit.key : null;
+    if (movedAt) {
+      const d = gi.red.n ? Math.hypot(gi.red.cx - movedAt.x, gi.red.cy - movedAt.y) : 1;
+      capEdit.gif = gi.red;
+      console.log(`GIF 첫 프레임 빨간 글자: ${gi.red.n}px · 가운데 (${(gi.red.cx * 360).toFixed(0)}, ${(gi.red.cy * 360).toFixed(0)}) / 360 · 옮긴 자리 (${(movedAt.x * 360).toFixed(0)}, ${(movedAt.y * 360).toFixed(0)}) · 거리 ${(d * 360).toFixed(1)}px · 높이 ${gi.red.hpx}px · 남색 띠 글자 ${gi.ink}px`);
+      if (gi.red.n < 300 || d > 0.05) issues.push(`[11] GIF 글자가 옮긴 자리·색이 아님: ${JSON.stringify(gi.red)}`);
+      if (gi.ink) issues.push(`[11] 글자색을 빨강으로 바꿨는데 위쪽 띠에 남색 글자: ${gi.ink}px`);
+    } else if (wantCap && gi.ink < 28) issues.push(`[11] GIF 글자가 너무 작거나 없음: ${gi.ink}px`);
     if (!wantCap && gi.capPx !== 0) issues.push(`[11] «글자 없이»인데 GIF 에 글자를 그림: ${gi.capPx}px`);
     await check('11-motion');
     const gifStat = (id) => ev(`(async () => { const b = new Uint8Array(await (await fetch(document.querySelector('#gifPreview img').src)).arrayBuffer());
@@ -455,14 +595,25 @@ async function run(kind) {
       await sleep(900);
       const pi = await gifInk('#pairStage .stage:nth-child(2) img');
       partnerInfo = `짝꿍 (완성 GIF 그림 ${finalSel.map((i) => i + 1).join('·')}번 글자 ${gifHasCap ? '있음' : '없음'}): ${C.partner.kind === 'color' ? `다른 색 «${pk.color}»` : `다른 동물 «${pk.species}»`} · 버튼 «${pk.btn}» · 짝꿍 GIF 글자 높이 ${pi.ink}px · 내려받기 ${await ev(`[...document.querySelectorAll('#dlPartner a')].map(a=>a.download).join(' | ')`)}`;
-      if (gifHasCap && pi.ink < 28) issues.push(`[14] 짝꿍 GIF 글자가 없음: ${pi.ink}px`);
+      if (movedAt) {
+        const d = pi.red.n ? Math.hypot(pi.red.cx - movedAt.x, pi.red.cy - movedAt.y) : 1;
+        capEdit.partnerGif = pi.red;
+        partnerInfo += ` · 짝꿍 GIF 빨간 글자 ${pi.red.n}px 가운데 (${(pi.red.cx * 360).toFixed(0)}, ${(pi.red.cy * 360).toFixed(0)}) 거리 ${(d * 360).toFixed(1)}px`;
+        if (pi.red.n < 300 || d > 0.05) issues.push(`[14] 짝꿍 GIF 글자가 옮긴 자리·색이 아님: ${JSON.stringify(pi.red)}`);
+      } else if (gifHasCap && pi.ink < 28) issues.push(`[14] 짝꿍 GIF 글자가 없음: ${pi.ink}px`);
       if (!gifHasCap && pi.ink && C.acc.length === 0) issues.push(`[14] 글자 없는 그림인데 짝꿍 GIF 에 글자색: ${pi.ink}px`);
       await check('14-partner-done');
     }
     // 실제로 불러온 웹폰트 (document.fonts)
     const fonts = await ev(`document.fonts.ready.then(() => [...document.fonts].filter((f) => f.status === 'loaded').map((f) => f.family.replace(/"/g, '') + ' ' + f.weight).join(', '))`);
     const families = await ev(`['.q', '.btn.primary', '.brand'].map((s) => s + ' → ' + getComputedStyle(document.querySelector('.screen:not([hidden]) ' + s) || document.querySelector(s)).fontFamily.split(',')[0]).join(' / ')`);
-    return { rec, gifInfo, links, issues, shots, fonts, families, motionStats, capRec, capFinal, partnerInfo };
+    // 요청 본문: 그림체 자세히·기타 쓰는 곳이 모든 생성 요청에 같이 실렸는지 (안 적었으면 없어야)
+    const reqs = await ev('window.__reqs');
+    const wantUse = C.use === 'custom' ? C.useText : undefined;
+    const badReq = reqs.filter((q) => (q.styleExtra || undefined) !== (C.styleExtra || undefined) || (q.useText || undefined) !== wantUse);
+    if (badReq.length) issues.push(`[req] 사용자 글이 안 실린 요청 ${badReq.length}개: ${JSON.stringify(badReq.slice(0, 3))}`);
+    const reqInfo = `${reqs.map((q) => q.action).join(',')} — ${reqs.length}개 모두 styleExtra=${JSON.stringify(C.styleExtra || null)} · useText=${JSON.stringify(wantUse || null)}${badReq.length ? ` (어긋남 ${badReq.length})` : ''}`;
+    return { rec, gifInfo, links, issues, shots, fonts, families, motionStats, capRec, capFinal, partnerInfo, capEdit, reqInfo };
   } finally { await close(); }
 }
 
@@ -480,7 +631,7 @@ function dominantOpaque(file) {
 }
 
 (async () => {
-  const cases = which === 'all' ? ['draw', 'upload', 'skip'] : [which];
+  const cases = which === 'all' ? ['draw', 'upload', 'skip', 'custom'] : [which];
   let bad = 0;
   for (const c of cases) {
     if (fs.existsSync(OUT)) for (const f of fs.readdirSync(OUT)) if (/\.(png|gif)$/.test(f)) fs.unlinkSync(path.join(OUT, f));
@@ -494,6 +645,8 @@ function dominantOpaque(file) {
     console.log(`내려받기: ${r.links}`);
     console.log(`글자 추천: ${r.capRec} → 넣은 글: ${CASES[c].caption.mode === 'none' ? '(글자 없이)' : r.capFinal}`);
     if (r.partnerInfo) console.log(r.partnerInfo);
+    console.log(`생성 요청: ${r.reqInfo}`);
+    if (r.capEdit && r.capEdit.key) console.log(`글자 옮기기: 끈 뒤 (${r.capEdit.drag.x}, ${r.capEdit.drag.y}) → 화살표 2번 (${r.capEdit.key.x}, ${r.capEdit.key.y}) · 3번 «처음 위치로» (${r.capEdit.reset.x}, ${r.capEdit.reset.y}) · 끝 너머로 밀기 ${JSON.stringify(r.capEdit.edge)}`);
     if (r.shots.length) console.log(`캡처 ${r.shots.length}장 → docs/screens/`);
     console.log(r.issues.length ? `화면 문제 ${r.issues.length}건:\n  ${r.issues.join('\n  ')}` : '화면 검사: 겹침·잘림·글자 넘침·작은 버튼·상자·비고형 글·14px 미만 글자 없음, 웹폰트 적용됨');
     bad += r.issues.length;
@@ -505,7 +658,15 @@ function dominantOpaque(file) {
     for (const f of fs.readdirSync(dir).filter((f) => /^(partner_)?pose_\d.*\.png$/.test(f)).sort()) {
       const d = decodePNG(fs.readFileSync(path.join(dir, f)));
       const k = Number(/pose_(\d)/.exec(f)[1]) - 1, want = (capWant[k] || '').trim();
-      if (want) {
+      if (want && CASES[c].caption.mode === 'style') {
+        // 옮긴 글자: 빨간 글자 가운데 = 1·2번은 옮긴 자리, 3번은 «처음 위치로»(위쪽 띠 가운데). 크게 = 기본(512 에서 62~64px)보다 높아야
+        const at = k < 2 ? r.capEdit.key : r.capEdit.reset;
+        const red = redInk(d.rgba, d.w, d.h);
+        const dist = red.n ? Math.hypot(red.cx - at.x, red.cy - at.y) * d.w : Infinity;
+        const navy = inkRows(d.rgba, d.w, d.h, Math.round(d.h * 0.25));
+        console.log(`  ${f.padEnd(28)} «${want}» 빨간 글자 ${red.n}px · 가운데 (${(red.cx * d.w).toFixed(0)}, ${(red.cy * d.h).toFixed(0)}) · 원한 자리 (${(at.x * d.w).toFixed(0)}, ${(at.y * d.h).toFixed(0)}) · 거리 ${dist.toFixed(1)}px · 높이 ${red.hpx}px · 띠 남색 ${navy}px`);
+        if (red.n < 500 || dist > d.w * 0.05 || red.hpx < 66 || (k < 2 && navy)) { console.log('    NG 글자 위치·크기·색이 다름'); bad++; }
+      } else if (want) {
         const ink = inkRows(d.rgba, d.w, d.h, Math.round(d.h * 0.25));
         console.log(`  ${f.padEnd(28)} 글자 «${want}» 높이 ${ink}px / ${d.w}`);
         if (ink < 40) { console.log(`    NG 글자가 PNG 에 없음`); bad++; }

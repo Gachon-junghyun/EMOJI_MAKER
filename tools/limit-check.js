@@ -37,6 +37,7 @@ async function main() {
     await ev(`(document.querySelector('#agree').click(), true)`); await click('#start');
     for (const [box, id] of [['#optSpecies', 'cat'], ['#optColors', 'pink'], ['#optStyles', 's01_kawaii'], ['#optPersona', 'quirky'], ['#optUse', 'work']]) {
       await until(`!document.querySelector(${JSON.stringify(box)}).closest('.screen').hidden && !!document.querySelector(${JSON.stringify(`${box} [data-id="${id}"]`)})`); await click(`${box} [data-id="${id}"]`); await sleep(350);
+      if (box === '#optStyles') { await until(`!document.querySelector('#styleSkip').closest('.screen').hidden`); await click('#styleSkip'); await sleep(350); } // 3.5 그림체 자세히 → 건너뛰기
     }
     await until(`!document.querySelector('#optAcc').closest('.screen').hidden`); await click('#optAcc [data-id="none"]');
     await until(`!document.querySelector('#refChoose').hidden && !document.querySelector('#refChoose').closest('.screen').hidden`);

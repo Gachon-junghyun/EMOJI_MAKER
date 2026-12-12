@@ -100,7 +100,7 @@ main { flex: 1; display: flex; flex-direction: column; overflow-x: clip; }
 .opt[aria-pressed="true"] .t { font-weight: 700; }
 .custom { display: flex; flex-direction: column; gap: 8px; padding-top: 6px; }
 input:not([type]), input[type=text] { width: 100%; min-height: 56px; padding: 12px 16px; border-radius: var(--radius); border: 1px solid var(--line-strong); background: var(--card); font-size: var(--fs-l); }
-input::placeholder { color: var(--muted); opacity: 1; }
+input::placeholder { color: #7d82a8; opacity: 1; } /* 흐린 예시 글 (흰 칸 위 대비 약 3.9:1) — 적은 글(진한 남색)과 구분되게 */
 input:not([type]):focus, input[type=text]:focus { outline: 3px solid var(--accent); outline-offset: 0; border-color: var(--accent); }
 
 /* 색 원 */
@@ -134,11 +134,29 @@ input:not([type]):focus, input[type=text]:focus { outline: 3px solid var(--accen
 
 /* ---- 10. 글자 넣기: 쓰는 곳 4개 + 표정마다 [글자 얹은 그림 · 글 칸 · 지우기] 한 줄 ---- */
 .uses { margin-top: 24px; }
-.caps { display: flex; flex-direction: column; gap: 12px; margin-top: 20px; }
-.caprow { display: grid; grid-template-columns: 96px minmax(0, 1fr) auto; gap: 10px; align-items: center; }
-.caprow .stage { width: 96px; }
+.capview { flex: 1; display: flex; flex-direction: column; }
+.caps { display: flex; flex-direction: column; gap: 14px; margin-top: 20px; }
+/* 한 줄: 왼쪽 그림(누르면 글자 옮기기) · 오른쪽 위 글 칸 · 아래 «다른 말»·«지우기» */
+.caprow { display: grid; grid-template-columns: 104px minmax(0, 1fr); grid-template-rows: auto auto; gap: 8px 10px; align-items: center; }
+.capimg { grid-row: 1 / 3; padding: 0; border: 1px solid var(--line-strong); border-radius: var(--radius); background: none; cursor: pointer; overflow: hidden; display: block; width: 104px; }
+.capimg:hover { border-color: var(--accent); }
+.capimg .stage { width: 100%; border: 0; border-radius: 0; }
 .caprow input { min-width: 0; font-family: var(--display); font-weight: 400; }
-.caprow .btn.small { width: auto; }
+.capbtns { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.capbtns .btn.small { width: 100%; }
+/* 글자 옮기기: 크게 보기 + 크기 3개 + 글자색 5개 */
+.capcanvas { display: block; width: min(100%, 320px); aspect-ratio: 1; height: auto; margin: 20px auto 0; border: 1px solid var(--line-strong); border-radius: var(--radius);
+  touch-action: none; cursor: grab; -webkit-user-select: none; user-select: none; }
+.capcanvas:active { cursor: grabbing; }
+.sizes { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 18px; }
+.sizes .opt { min-height: 52px; padding: 8px; align-items: center; text-align: center; }
+.sizes .opt[aria-pressed="true"] { padding: 7px; }
+.capcolors { grid-template-columns: repeat(5, 1fr); margin-top: 14px; }
+.capcolors .color { min-height: 76px; }
+.capcolors .color .sw { width: 44px; height: 44px; }
+.capcolors .color .sw { border-color: rgba(29, 32, 69, .3); }
+.edrow { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.edrow .btn { font-size: var(--fs-m); padding: 10px 8px; }
 
 /* ---- 13·14. 짝꿍 ---- */
 .partner-sub { margin-top: 8px; }

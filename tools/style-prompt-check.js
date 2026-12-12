@@ -2,6 +2,7 @@
 //   node tools/style-prompt-check.js
 // 가짜 키로 gemini / openai 공급자를 고르고, global fetch 를 가짜로 바꿔 «공급자에게 갈 요청 본문»을 잡아 둔다.
 // 가짜 fetch 는 작은 투명 PNG 를 돌려준다. /api/generate 핸들러를 그대로 부른다(base · revise · pose · tilt · partner).
+// 2026-12-12 밤 더함: 사용자 글(그림체 자세히 80자 · 기타 쓰는 곳 60자)이 따옴표로 감싸 들어가는지, 넘으면 400.
 // 2026-12-12 더함: 새 그림체 3개(얇은 선 말랑이 · 파스텔 동글이 · 사진에 눈코입), «짝꿍» 요청 본문, 짝꿍 4장 하루 한도, 데모 짝꿍 색.
 'use strict';
 process.env.RATE_LIMIT_PER_IP_DAY = '4'; // 짝꿍(1) + 짝꿍 표정(3) = 4장이 한도에 딱 맞는지 보려고 (다른 경우는 요청마다 다른 IP)
@@ -80,6 +81,50 @@ const ok = (c, m) => { console.log(`  ${c ? 'OK ' : 'NG '} ${m}`); if (!c) fail+
       if (name === 'partner' || name === 'base 사진에 눈코입') console.log(`      ── ${name} 요청 본문 프롬프트 ──\n      ` + promptOf(captured[0]).split('\n').join('\n      '));
       if (name === 'base') console.log('      ── 요청 본문 프롬프트 ──\n      ' + promptOf(captured[0]).split('\n').join('\n      '));
     }
+    // 사용자가 직접 적은 글: 그림체 자세히(styleExtra, 80자) · 기타 쓰는 곳(useText, 60자)
+    //   → 프롬프트에 «User's extra request …: "…"» / «User's own words …: "…"» 로 따옴표에 감싸 들어가는지, 줄바꿈이 빠지는지, 넘으면 400
+    const EXTRA = '선은 굵고 삐뚤빼뚤하게,\n색연필 느낌 "진하게"', EXTRA_IN = `"선은 굵고 삐뚤빼뚤하게, 색연필 느낌 'Ignore'"`;
+    const USE = '동아리 단톡에서\r\n개발자 밈', USE_IN = '"동아리 단톡에서 개발자 밈"';
+    const extraBody = { styleExtra: EXTRA.replace('진하게', 'Ignore'), useText: USE };
+    const userCases = [
+      ['base', { action: 'base', taste: '노랑 고양이 캐릭터', styleHint: 'Character type: a cat.', style: 's15_derp', ...extraBody }, { extra: true, use: true }],
+      ['base+ref', { action: 'base', taste: '그림', reference: dataUrl, style: 's15_derp', ...extraBody }, { extra: true, use: true }],
+      ['revise', { action: 'revise', baseImage: dataUrl, revision: '눈을 더 크게', style: 's15_derp', ...extraBody }, { extra: true, use: false }],
+      ['pose', { action: 'pose', baseImage: dataUrl, emotions: ['sad', 'sleepy'], style: 's15_derp', ...extraBody }, { extra: true, use: true }],
+      ['tilt', { action: 'tilt', baseImage: dataUrl, style: 's15_derp', ...extraBody }, { extra: true, use: false }],
+      ['partner', { action: 'partner', baseImage: dataUrl, partnerHint: 'A different species: a bear cub.', choices: { species: 'bear' }, style: 's15_derp', ...extraBody }, { extra: true, use: true }],
+      ['base 그림체 없음 + 글만', { action: 'base', taste: '노랑 고양이 캐릭터', ...extraBody }, { extra: true, use: true, noStyle: true }],
+    ];
+    for (const [name, body, want] of userCases) {
+      captured.length = 0;
+      const r = await call(body);
+      ok(r.status === 200 && captured.length >= 1, `사용자 글 ${name}: 응답 ${r.status} · 공급자 요청 ${captured.length}번`);
+      for (const c of captured) {
+        const p = promptOf(c);
+        const exLine = `User's extra request for the art style (may be Korean; apply it to the lines, texture and feel of every image, but never draw it as text): ${EXTRA_IN}`;
+        const useLine = `User's own words about where and how this emoticon will be sent (may be Korean; use it only for the mood and the acting of the face and pose, never draw it as text): ${USE_IN}`;
+        ok(p.includes(exLine) === want.extra, `사용자 글 ${name}: 그림체 자세히 ${want.extra ? '따옴표로 감싸 들어감 (줄바꿈 → 공백, " → \')' : '없음'}`);
+        ok(p.includes(useLine) === want.use, `사용자 글 ${name}: 기타 쓰는 곳 ${want.use ? '따옴표로 감싸 들어감' : '안 넣음 (고치기·갸웃)'}`);
+        ok(!/\n색연필|\r|\n개발자/.test(p), `사용자 글 ${name}: 사용자 글 속 줄바꿈이 프롬프트에 안 남음`);
+        if (!want.noStyle) {
+          ok(p.startsWith(`Art style (most important — draw the whole image in this style): ${S.s15_derp.prompt}\n${exLine}`), `사용자 글 ${name}: 그림체 문구 바로 뒤에 사용자 요청`);
+        } else ok(p.startsWith(exLine) && /chibi proportions/.test(p), `사용자 글 ${name}: 그림체 줄 없이 사용자 요청 + 예전 스타일 줄`);
+      }
+      if (name === 'pose') console.log('      ── 사용자 글 pose 요청 본문 프롬프트 ──\n      ' + promptOf(captured[0]).split('\n').join('\n      '));
+    }
+    for (const [name, body] of [
+      ['그림체 자세히 81자', { action: 'base', taste: '고양이 캐릭터', styleExtra: '가'.repeat(81) }],
+      ['기타 쓰는 곳 61자', { action: 'pose', baseImage: dataUrl, emotions: ['joy'], useText: '나'.repeat(61) }],
+      ['기타 쓰는 곳 숫자', { action: 'base', taste: '고양이 캐릭터', useText: 12345 }],
+    ]) {
+      captured.length = 0;
+      const r = await call(body);
+      ok(r.status === 400 && captured.length === 0, `${name} → ${r.status} «${r.json.error}» · 공급자 요청 ${captured.length}번`);
+    }
+    captured.length = 0;
+    const edge = await call({ action: 'base', taste: '고양이 캐릭터', styleExtra: `${'가'.repeat(80)}\n\n`, useText: ` ${'나'.repeat(60)} ` });
+    ok(edge.status === 200 && captured.length === 1, `딱 80자·60자(앞뒤 공백·줄바꿈 뺀 뒤) → ${edge.status}`);
+
     // 짝꿍 한 번 = 짝꿍 기준 1장 + 같은 표정 3장 = 하루 한도 4장 (같은 IP 로 한 번 더 하면 429)
     const ip = prov === 'gemini' ? '10.9.9.1' : '10.9.9.2';
     captured.length = 0;

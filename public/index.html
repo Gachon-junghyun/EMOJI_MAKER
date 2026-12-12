@@ -91,6 +91,17 @@
       </div>
     </section>
 
+    <!-- 3.5 그림체 자세히 (선택): 한 줄, 80자. 예시는 입력칸 안 흐린 예시 글로만 -->
+    <section class="screen" data-step="3.5" aria-labelledby="q3_5" hidden>
+      <h1 id="q3_5" class="q" tabindex="-1">선이나 느낌을<br>더 적어 볼까요? (선택)</h1>
+      <div class="bottom">
+        <label for="styleExtra" class="sr">선이나 느낌을 한 줄로 적어 주세요</label>
+        <input id="styleExtra" maxlength="80" placeholder="선은 굵고 삐뚤빼뚤하게, 색연필 느낌" autocomplete="off" enterkeyhint="next">
+        <button type="button" class="btn primary" id="styleExtraNext" hidden>이 느낌으로</button>
+        <button type="button" class="btn outline" id="styleSkip">건너뛰기</button>
+      </div>
+    </section>
+
     <!-- 4. 성격 -->
     <section class="screen" data-step="4" aria-labelledby="q4" hidden>
       <h1 id="q4" class="q" tabindex="-1">어떤 성격이에요?</h1>
@@ -100,7 +111,14 @@
     <!-- 5. 쓰는 곳 -->
     <section class="screen" data-step="5" aria-labelledby="q5" hidden>
       <h1 id="q5" class="q" tabindex="-1">어디서 주로 쓸 거예요?</h1>
-      <div class="bottom"><div class="opts" id="optUse" role="group" aria-labelledby="q5"></div></div>
+      <div class="bottom">
+        <div class="opts" id="optUse" role="group" aria-labelledby="q5"></div>
+        <div class="custom" id="useCustom" hidden>
+          <label for="useText" class="sr">어떤 상황에서 쓸지 한 줄로 적어 주세요</label>
+          <input id="useText" maxlength="60" placeholder="예: 동아리 단톡에서 개발자 밈" autocomplete="off" enterkeyhint="next">
+          <button type="button" class="btn primary" id="useNext" aria-disabled="true">어떤 상황인지 적어 주세요</button>
+        </div>
+      </div>
     </section>
 
     <!-- 6. 꾸미기 (여러 개) -->
@@ -180,11 +198,26 @@
     <!-- 10. 글자 넣기 (표정 3장이 나온 뒤, 움직임 전). 글자는 브라우저가 Jua 로 그린다 -->
     <section class="screen" data-step="10" aria-labelledby="q10" hidden>
       <h1 id="q10" class="q" tabindex="-1">글자를 넣을까요?</h1>
-      <div class="chips uses" id="capUse" role="group" aria-label="어디서 보낼 글자예요?"></div>
-      <div class="caps" id="caps"></div>
-      <div class="bottom">
-        <button type="button" class="btn primary" id="capYes">이 글자로 넣기</button>
-        <button type="button" class="btn outline" id="capNo">글자 없이</button>
+      <div class="capview" id="capList">
+        <div class="chips uses" id="capUse" role="group" aria-label="어디서 보낼 글자예요?"></div>
+        <div class="caps" id="caps"></div>
+        <div class="bottom">
+          <button type="button" class="btn primary" id="capYes">이 글자로 넣기</button>
+          <button type="button" class="btn outline" id="capNo">글자 없이</button>
+        </div>
+      </div>
+      <!-- 그림을 누르면: 크게 보며 글자를 끌어 옮기기 · 크기 · 색 -->
+      <div class="capview capedit" id="capEdit" hidden>
+        <canvas id="capCanvas" class="capcanvas checker" width="512" height="512" tabindex="0"></canvas>
+        <div class="opts sizes" id="capSizes" role="group" aria-label="글자 크기"></div>
+        <div class="colors capcolors" id="capColors" role="group" aria-label="글자색"></div>
+        <div class="bottom">
+          <div class="edrow">
+            <button type="button" class="btn outline" id="capReset">처음 위치로</button>
+            <button type="button" class="btn outline" id="capAll">세 장 모두 이 위치로</button>
+          </div>
+          <button type="button" class="btn primary" id="capDone">다 됐어요</button>
+        </div>
       </div>
     </section>
 

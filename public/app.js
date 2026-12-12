@@ -1,11 +1,11 @@
 // 나만의 이모티콘 — 설문형 단계 화면. 한 화면에 질문 하나, 고르면 다음으로.
-//   0 시작·동의 → 1 종류 → 2 색 → 3 그림체(견본 20장) → 4 성격 → 5 쓰는 곳 → 6 꾸미기 → 7 그림(선택)
+//   0 시작·동의 → 1 종류 → 2 색 → 3 그림체(견본 23장) → 3.5 그림체 자세히(선택, 한 줄) → 4 성격 → 5 쓰는 곳(+기타 직접 적기) → 6 꾸미기 → 7 그림(선택)
 //   → 8 캐릭터 시안(고치기) → 9 표정 3개 고르기 → 10 글자 넣기 → 11 움직임 고르기·GIF 미리보기 → 12 완성·내려받기
 //   → (선택) 13 짝꿍 고르기 → 14 짝꿍 완성(둘이 나란히, 각각 저장)
 // 서버(/api/generate)·공급자·GIF·그림판 기능은 그대로 쓰고 화면 흐름만 여기서 맡는다.
-import { makeGif, labeledPng, renderStill, MOTIONS } from './motion.js';
+import { makeGif, labeledPng, renderStill, composeStill, captionLayout, ensureCaptionFont, loadImage, alphaBBox, MOTIONS, CAPTION_COLORS, CAPTION_SIZES, CAPTION_DEFAULT } from './motion.js';
 import { setupRefPad } from './refpad.js';
-import { SPECIES, COLORS, PERSONAS, USES, ACCESSORIES, CAPTION_MAX, surveyToPrompt, recommendEmotions, recommendCaption, colorLabel, suggestPartnerColor, partnerToPrompt } from './survey.js';
+import { SPECIES, COLORS, PERSONAS, USES, ACCESSORIES, CAPTION_MAX, USE_TEXT_MAX, STYLE_EXTRA_MAX, surveyToPrompt, recommendEmotions, captionList, toneUse, cleanLine, colorLabel, suggestPartnerColor, partnerToPrompt } from './survey.js';
 
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
@@ -15,14 +15,15 @@ const DEFAULT_STYLE = 's21_softline'; // 얇은 선 말랑이 (카카오 «지�
 
 const S = {
   step: 0, busy: false, limited: false, mode: null, emoList: [],
-  a: { species: null, speciesText: '', color: null, style: DEFAULT_STYLE, persona: null, use: null, accessories: [], accNone: false, accDone: false },
+  a: { species: null, speciesText: '', color: null, style: DEFAULT_STYLE, styleExtra: '', persona: null, use: null, useText: '', accessories: [], accNone: false, accDone: false },
   refView: null,             // 6단계 안에서: null(고르기) | 'draw' | 'upload'
   base: null, baseSig: null, baseNote: '', applied: [], revNotes: [], usedRef: null,
   emotions: [], emoFor: null, // 표정 추천을 어떤 답으로 했는지
   poses: [], posesSig: null, selected: [], gif: null,
   styles: [],                // public/styles.json (id·label) — 견본 카드
   motion: 'kkadak', tilt: null, tiltFor: null, // 움직임 · «고개 갸웃» AI 원화(기준 그림마다 1장)
-  cap: { on: true, use: null, texts: [], for: null }, // 10단계 글자: 표정 그림마다 한 줄 (for: 어떤 표정 세트에 맞춘 글인지)
+  cap: { on: true, use: null, texts: [], idx: [], styles: [], for: null }, // 10단계 글자: 표정 그림마다 한 줄 + «다른 말» 순번 + 위치·크기·색 (for: 어떤 표정 세트에 맞춘 글인지)
+  capEdit: null,             // 10단계 안에서 글자 옮기기 화면을 연 그림 번호 (null = 목록)
   pk: { kind: null, color: null, species: null },      // 13단계 짝꿍 고르기
   partner: null,                                        // { sig, base, poses, gif }
 };
@@ -30,6 +31,14 @@ const S = {
 const badgeOn = () => !!(S.mode && !S.mode.demo) && $('#optBadge').checked;
 // 표정 그림 i 에 얹을 글자 («글자 없이»면 빈 글)
 const captionFor = (i) => (S.cap.on ? (S.cap.texts[i] || '').trim() : '');
+// 표정 그림 i 의 글자 위치·크기·색 (10단계 «글자 옮기기»에서 고침. PNG·GIF·짝꿍 모두 같은 번호 그림에 같은 설정)
+const capStyleFor = (i) => ({ ...CAPTION_DEFAULT, ...(S.cap.styles[i] || {}) });
+// 서버로 보내는 그림체·사용자 글: 기준·고치기·표정·갸웃·짝꿍 모두 같은 요청 (서버가 다시 길이를 재고 따옴표로 감싼다)
+const userFields = () => ({
+  style: S.a.style,
+  styleExtra: S.a.styleExtra || undefined,
+  useText: S.a.use === 'custom' && S.a.useText ? S.a.useText : undefined,
+});
 
 // ---------- 공통 ----------
 function toast(msg, ms = 3500) {
@@ -84,7 +93,7 @@ function loading(on, title = '만드는 중…') {
 
 // ---------- 진행 표시 ----------
 const GROUPS = [
-  { name: '캐릭터', steps: [1, 2, 3, 4, 5, 6, 7] },
+  { name: '캐릭터', steps: [1, 2, 3, 3.5, 4, 5, 6, 7] }, // 3.5 그림체 자세히는 3번 질문의 이어짐 (단계 수는 7개 그대로)
   { name: '시안', steps: [8] },
   { name: '표정', steps: [9, 10, 11] },
   { name: '완성', steps: [12, 13, 14] },
@@ -98,8 +107,9 @@ function renderProgress() {
   });
   if (g < 0) return;
   const grp = GROUPS[g];
+  const whole = grp.steps.filter(Number.isInteger);
   $('#stageName').textContent = grp.steps.length > 1 && g === 0
-    ? `${grp.name} · ${grp.steps.indexOf(S.step) + 1}/${grp.steps.length}`
+    ? `${grp.name} · ${whole.indexOf(Math.floor(S.step)) + 1}/${whole.length}`
     : grp.name;
 }
 
@@ -110,9 +120,10 @@ function canShow(n) {
   if (!$('#agree').checked) return false;
   if (n >= 2 && !a.species && !a.speciesText) return false;
   if (n >= 3 && !a.color) return false;
-  if (n >= 4 && !a.style) return false;
+  if (n > 3 && !a.style) return false;
   if (n >= 5 && !a.persona) return false;
   if (n >= 6 && !a.use) return false;
+  if (n >= 6 && a.use === 'custom' && !a.useText) return false;
   if (n >= 7 && !a.accDone) return false;
   if (n >= 8 && !S.base) return false;
   if (n >= 10 && !S.poses.some((p) => p.dataUrl)) return false;
@@ -133,33 +144,37 @@ function show(n, dir = 1) {
   renderProgress();
   RENDER[n]?.();
   window.scrollTo(0, 0);
-  $(`#q${n}`)?.focus({ preventScroll: true });
+  qEl(n)?.focus({ preventScroll: true });
 }
+// 질문 제목 (3.5 단계는 id «q3_5»)
+const qEl = (n) => document.getElementById(`q${String(n).replace('.', '_')}`);
 function go(n) {
   if (S.busy) return;
   history.pushState({ step: n }, '');
   show(n, n >= S.step ? 1 : -1);
 }
 window.addEventListener('popstate', (e) => {
-  let n = e.state && Number.isInteger(e.state.step) ? e.state.step : 0;
+  let n = e.state && typeof e.state.step === 'number' ? e.state.step : 0;
   if (S.busy) { history.pushState({ step: S.step }, ''); return; } // 만드는 중에는 그대로
-  while (n > 0 && !canShow(n)) n--;
+  while (n > 0 && !canShow(n)) n = Number.isInteger(n) ? n - 1 : Math.floor(n);
   if (S.step === 7 && S.refView && n === 7) S.refView = null;
+  S.capEdit = null; // 글자 옮기기 화면은 뒤로 가기·앞으로 가기에서 닫는다
   show(n, n >= S.step ? 1 : -1);
 });
 $('#back').addEventListener('click', () => {
   if (S.busy) return;
   if (S.step === 7 && S.refView) { S.refView = null; RENDER[7](); $('#q7').focus(); return; } // 그림판 → 방법 고르기
   if (S.step === 8 && !$('#reviseBox').hidden) { toggleRevise(false); return; }
+  if (S.step === 10 && S.capEdit != null) { closeCapEdit(); return; } // 글자 옮기기 → 글자 목록
   history.back();
 });
 function restart() {
   if (S.busy) return;
-  Object.assign(S.a, { species: null, speciesText: '', color: null, style: DEFAULT_STYLE, persona: null, use: null, accessories: [], accNone: false, accDone: false });
+  Object.assign(S.a, { species: null, speciesText: '', color: null, style: DEFAULT_STYLE, styleExtra: '', persona: null, use: null, useText: '', accessories: [], accNone: false, accDone: false });
   Object.assign(S, { refView: null, base: null, baseSig: null, poses: [], posesSig: null, selected: [], gif: null, emoFor: null, motion: 'kkadak', tilt: null, tiltFor: null,
-    cap: { on: true, use: null, texts: [], for: null }, pk: { kind: null, color: null, species: null }, partner: null });
+    cap: { on: true, use: null, texts: [], idx: [], styles: [], for: null }, capEdit: null, pk: { kind: null, color: null, species: null }, partner: null });
   refpad.clear();
-  $('#speciesText').value = ''; $('#revision').value = '';
+  $('#speciesText').value = ''; $('#revision').value = ''; $('#styleExtra').value = ''; $('#useText').value = '';
   go(1);
 }
 $$('.restart').forEach((b) => b.addEventListener('click', restart));
@@ -238,7 +253,7 @@ function buildStyles() {
     const b = document.createElement('button');
     b.type = 'button'; b.className = 'opt scard'; b.dataset.id = st.id;
     b.innerHTML = `<img src="img/styles/${esc(st.id)}.webp" alt="" width="360" height="360" loading="lazy" decoding="async"><span class="t">${esc(st.label)}</span>`;
-    b.addEventListener('click', () => { S.a.style = st.id; pickAndNext(stBox, b, 4); });
+    b.addEventListener('click', () => { S.a.style = st.id; pickAndNext(stBox, b, 3.5); });
     (st.popular ? pop : more).appendChild(b);
   }
   RENDER[3]?.();
@@ -251,7 +266,50 @@ function singleList(box, list, key, next) {
   }
 }
 singleList($('#optPersona'), PERSONAS, 'persona', 5);
-singleList($('#optUse'), USES, 'use', 6);
+
+// 3.5 그림체 자세히 (선택): 선·느낌을 한 줄로. 적으면 그림체 문구 뒤에 사용자 요청으로 붙는다(기준·표정·고치기·짝꿍 모두).
+// 예시는 입력칸 안 흐린 예시 글로만. 비워도 된다(«건너뛰기»). 적었을 때만 «이 느낌으로» 버튼이 보인다.
+const seInput = $('#styleExtra');
+seInput.maxLength = STYLE_EXTRA_MAX;
+function renderStyleExtraBtn() { $('#styleExtraNext').hidden = !cleanLine(seInput.value, STYLE_EXTRA_MAX); }
+seInput.addEventListener('input', renderStyleExtraBtn);
+function styleExtraNext() {
+  const v = cleanLine(seInput.value, STYLE_EXTRA_MAX);
+  if (!v) return seInput.focus();
+  S.a.styleExtra = v; seInput.value = v; go(4);
+}
+$('#styleExtraNext').addEventListener('click', styleExtraNext);
+seInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') styleExtraNext(); });
+$('#styleSkip').addEventListener('click', () => { S.a.styleExtra = ''; seInput.value = ''; go(4); });
+
+// 5. 쓰는 곳: 4개 + «기타 — 직접 적기»(한 줄, 60자). 적은 상황은 실제 AI 분위기·표정 연기와 글자 추천 말투에 쓴다.
+// 비어 있으면 다음 버튼 글이 «어떤 상황인지 적어 주세요»로 바뀌고 넘어가지 않는다(회색 안내 글 대신).
+const useBox = $('#optUse');
+for (const it of USES) {
+  useBox.appendChild(optButton({ id: it.id, t: it.ko, onPick: (e) => { S.a.use = it.id; $('#useCustom').hidden = true; pickAndNext(useBox, e.currentTarget, 6); } }));
+}
+const useCustomBtn = optButton({ id: 'custom', t: '기타 — 직접 적기', onPick: () => {
+  $$('.opt', useBox).forEach((x) => x.setAttribute('aria-pressed', x === useCustomBtn ? 'true' : 'false'));
+  $('#useCustom').hidden = false; renderUseNext(); $('#useText').focus();
+} });
+useCustomBtn.setAttribute('aria-controls', 'useCustom');
+useBox.appendChild(useCustomBtn);
+const useInput = $('#useText');
+useInput.maxLength = USE_TEXT_MAX;
+function renderUseNext() {
+  const ok = !!cleanLine(useInput.value, USE_TEXT_MAX);
+  const b = $('#useNext');
+  b.textContent = ok ? '다음' : '어떤 상황인지 적어 주세요';
+  b.setAttribute('aria-disabled', String(!ok));
+}
+useInput.addEventListener('input', renderUseNext);
+function useNext() {
+  const v = cleanLine(useInput.value, USE_TEXT_MAX);
+  if (!v) { renderUseNext(); return useInput.focus(); }
+  S.a.use = 'custom'; S.a.useText = v; useInput.value = v; go(6);
+}
+$('#useNext').addEventListener('click', useNext);
+useInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') useNext(); });
 
 // 6. 꾸미기 (여러 개)
 const accBox = $('#optAcc');
@@ -277,8 +335,15 @@ const RENDER = {
   1: () => { pressed(spBox, S.a.speciesText ? 'custom' : S.a.species); $('#speciesCustom').hidden = !S.a.speciesText; },
   2: () => { const custom = /^#/.test(S.a.color || ''); pressed(colBox, custom ? '' : S.a.color); $('.custom-color').classList.toggle('on', custom); $('#colorNext').hidden = !custom; },
   3: () => pressed(stBox, S.a.style),
+  3.5: () => { seInput.value = S.a.styleExtra || ''; renderStyleExtraBtn(); },
   4: () => pressed($('#optPersona'), S.a.persona),
-  5: () => pressed($('#optUse'), S.a.use),
+  5: () => {
+    pressed(useBox, S.a.use);
+    const custom = S.a.use === 'custom';
+    $('#useCustom').hidden = !custom;
+    if (custom) useInput.value = S.a.useText;
+    renderUseNext();
+  },
   6: () => {
     $$('.opt', accBox).forEach((x) => x.setAttribute('aria-pressed',
       x.dataset.id === 'none' ? String(!!S.a.accNone && !S.a.accessories.length) : String(S.a.accessories.includes(x.dataset.id))));
@@ -337,11 +402,11 @@ $('#useUpload').addEventListener('click', () => {
 async function makeBase(ref) {
   if (blocked()) return;
   const p = surveyToPrompt(S.a);
-  const sig = hash(JSON.stringify([p.taste, p.situation, p.styleHint, S.a.style, ref ? hash(ref.dataUrl) : '']));
+  const sig = hash(JSON.stringify([p.taste, p.situation, p.styleHint, S.a.style, p.styleExtra, p.useText, ref ? hash(ref.dataUrl) : '']));
   if (S.base && S.baseSig === sig) return go(8); // 같은 답·같은 그림이면 다시 만들지 않는다 (뒤로 왔다가 그대로 넘어간 경우)
   loading(true, ref ? '그림을 따라 그리는 중…' : '캐릭터를 그리는 중…');
   try {
-    const j = await api({ action: 'base', style: S.a.style, taste: p.taste, situation: p.situation, styleHint: p.styleHint, choices: p.choices, reference: ref ? ref.dataUrl : undefined });
+    const j = await api({ action: 'base', ...userFields(), taste: p.taste, situation: p.situation, styleHint: p.styleHint, choices: p.choices, reference: ref ? ref.dataUrl : undefined });
     setBase(j.images[0].dataUrl, j);
     S.baseSig = sig; S.usedRef = ref;
     if (SAVE) {
@@ -374,7 +439,7 @@ async function revise() {
   if (revision.length < 2) return toast('고칠 점을 한 줄로 적어 주세요. 예: 눈을 더 크게');
   loading(true, '고치는 중…');
   try {
-    const j = await api({ action: 'revise', style: S.a.style, baseImage: S.base, revision });
+    const j = await api({ action: 'revise', ...userFields(), baseImage: S.base, revision });
     const keep = S.applied, keepNote = S.baseNote, keepRev = S.revNotes;
     setBase(j.images[0].dataUrl, j);
     S.applied = keep; S.baseNote = keepNote; S.revNotes = [...keepRev, j.note || revision];
@@ -389,7 +454,7 @@ $('#revision').addEventListener('keydown', (e) => { if (e.key === 'Enter') revis
 
 // ---------- 9. 표정 고르기 ----------
 function renderEmotions() {
-  const forKey = `${S.a.persona}|${S.a.use}`;
+  const forKey = `${S.a.persona}|${toneUse(S.a)}`;
   if (S.emoFor !== forKey) { S.emotions = recommendEmotions(S.a); S.emoFor = forKey; }
   const box = $('#emotions'); box.innerHTML = '';
   for (const e of S.emoList) {
@@ -416,7 +481,7 @@ $('#btnPoses').addEventListener('click', async () => {
   if (S.posesSig === sig && S.poses.some((p) => p.dataUrl)) return go(10);
   loading(true, '표정 3개를 만드는 중…');
   try {
-    const j = await api({ action: 'pose', style: S.a.style, baseImage: S.base, emotions: S.emotions });
+    const j = await api({ action: 'pose', ...userFields(), baseImage: S.base, emotions: S.emotions });
     S.poses = j.images; S.posesSig = sig; S.gif = null; S.partner = null;
     S.selected = j.images.map((p, i) => (p.dataUrl ? i : -1)).filter((i) => i >= 0).slice(0, 2);
     loading(false);
@@ -426,14 +491,30 @@ $('#btnPoses').addEventListener('click', async () => {
 });
 
 // ---------- 10. 글자 넣기 ----------
-// 쓰는 곳(친구 단톡·연인·가족·회사)과 표정에 맞는 짧은 글(survey.js CAPTIONS)을 미리 넣어 보여 주고, 글 칸에서 고치거나 «지우기».
-// 쓰는 곳을 바꾸면 세 글을 그 쓰는 곳 추천으로 다시 채운다. «글자 없이»는 글을 지우지 않고 끄기만 한다(돌아와서 다시 켤 수 있게).
+// 쓰는 곳(친구 단톡·연인·가족·회사)과 표정에 맞는 짧은 글(survey.js captionList)을 미리 넣어 보여 주고, 글 칸에서 고치거나
+// «다른 말»(다음 추천으로 바꾸기, 표정마다 5~7개를 차례로) · «지우기». 쓰는 곳을 바꾸면 세 글을 그 쓰는 곳 추천으로 다시 채운다.
+// «글자 없이»는 글을 지우지 않고 끄기만 한다(돌아와서 다시 켤 수 있게).
+// 그림을 누르면 같은 화면 안에서 크게 보며 글자를 끌어 옮기고(손가락·마우스·화살표 키) 크기·색을 고른다.
 function fillCaptions(use) {
   S.cap.use = use;
-  S.cap.texts = S.poses.map((p) => recommendCaption(p.id, use));
+  S.cap.texts = S.poses.map((p) => captionList(p.id, use)[0]);
+  S.cap.idx = S.poses.map(() => 0);
+}
+function nextCaption(i) {
+  const list = captionList(S.poses[i].id, S.cap.use);
+  const cur = (S.cap.texts[i] || '').trim();
+  const at = list.indexOf(cur);
+  const k = ((at >= 0 ? at : S.cap.idx[i] || 0) + 1) % list.length;
+  S.cap.idx[i] = k; S.cap.texts[i] = list[k];
+  return list[k];
 }
 function renderCaptions() {
-  if (S.cap.for !== S.posesSig) { fillCaptions(S.cap.use || S.a.use || 'friends'); S.cap.for = S.posesSig; }
+  if (S.cap.for !== S.posesSig) { fillCaptions(S.cap.use || toneUse(S.a)); S.cap.styles = []; S.cap.for = S.posesSig; }
+  const editing = S.capEdit != null && !!(S.poses[S.capEdit] && S.poses[S.capEdit].dataUrl);
+  if (!editing) S.capEdit = null;
+  $('#capList').hidden = editing; $('#capEdit').hidden = !editing;
+  $('#q10').textContent = editing ? '글자를 옮겨 보세요' : '글자를 넣을까요?';
+  if (editing) return renderCapEdit();
   const ub = $('#capUse'); ub.innerHTML = '';
   for (const u of USES) {
     const b = document.createElement('button');
@@ -447,16 +528,23 @@ function renderCaptions() {
     if (!p.dataUrl) return;
     const row = document.createElement('div');
     row.className = 'caprow'; row.dataset.i = String(i);
-    row.innerHTML = `<span class="stage checker"><img alt="${esc(p.label)} 그림에 글자를 넣은 모습"></span>`
+    row.innerHTML = `<button type="button" class="capimg" aria-label="${esc(p.label)} 그림 — 눌러서 글자 위치·크기·색 고치기"><span class="stage checker"><img alt=""></span></button>`
       + `<input maxlength="${CAPTION_MAX}" autocomplete="off" aria-label="${esc(p.label)} 그림에 넣을 글자" placeholder="글자 없음">`
-      + `<button type="button" class="btn small">지우기</button>`;
+      + `<span class="capbtns"><button type="button" class="btn small more">다른 말</button><button type="button" class="btn small clr">지우기</button></span>`;
     const inp = $('input', row);
     inp.value = S.cap.texts[i] || '';
     inp.addEventListener('input', () => { S.cap.texts[i] = inp.value; capPreview(i); });
     inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') inp.blur(); });
-    const clr = $('button', row);
+    const more = $('.more', row);
+    more.setAttribute('aria-label', `${p.label} 글자 다른 말로 바꾸기`);
+    more.addEventListener('click', () => { inp.value = nextCaption(i); capPreview(i); });
+    const clr = $('.clr', row);
     clr.setAttribute('aria-label', `${p.label} 글자 지우기`);
     clr.addEventListener('click', () => { S.cap.texts[i] = ''; inp.value = ''; capPreview(i); inp.focus(); });
+    $('.capimg', row).addEventListener('click', () => {
+      if (!(S.cap.texts[i] || '').trim()) return inp.focus(); // 글이 없으면 먼저 글 칸으로
+      openCapEdit(i);
+    });
     box.appendChild(row);
     capPreview(i);
   });
@@ -465,13 +553,110 @@ function renderCaptions() {
 async function capPreview(i) {
   const run = (capPreview.runs ||= {})[i] = (capPreview.runs[i] || 0) + 1;
   const p = S.poses[i];
-  const { canvas } = await renderStill(p.dataUrl, { caption: (S.cap.texts[i] || '').trim() });
+  const { canvas } = await renderStill(p.dataUrl, { caption: (S.cap.texts[i] || '').trim(), capStyle: capStyleFor(i) });
   if (capPreview.runs[i] !== run) return;
   const img = $(`#caps .caprow[data-i="${i}"] img`);
   if (img) img.src = canvas.toDataURL('image/png');
 }
 $('#capYes').addEventListener('click', () => { S.cap.on = true; S.gif = null; go(11); });
 $('#capNo').addEventListener('click', () => { S.cap.on = false; S.gif = null; go(11); });
+
+// ---- 10단계 안: 글자 옮기기 (크게 보기) ----
+// 글자 가운데 위치는 그림 크기에 대한 비율(0~1). 그릴 때 외곽선까지 그림 밖으로 나가지 않게 막고(motion.js captionLayout),
+// 막힌 위치를 그대로 저장한다. 캐릭터 위에 겹쳐도 된다.
+const ed = { i: null, img: null, box: null, drag: null, L: null };
+const capCv = $('#capCanvas');
+async function openCapEdit(i) {
+  const p = S.poses[i];
+  ed.img = await loadImage(p.dataUrl); ed.box = alphaBBox(ed.img); ed.i = i;
+  await ensureCaptionFont([S.cap.texts[i] || '']);
+  S.capEdit = i;
+  renderCaptions();
+  window.scrollTo(0, 0);
+  $('#q10').focus({ preventScroll: true });
+}
+function closeCapEdit() {
+  const i = S.capEdit;
+  S.capEdit = null; ed.drag = null;
+  renderCaptions();
+  $(`#caps .caprow[data-i="${i}"] .capimg`)?.focus();
+}
+$('#capDone').addEventListener('click', closeCapEdit);
+function setCapStyle(patch) {
+  const i = S.capEdit;
+  S.cap.styles[i] = { ...capStyleFor(i), ...patch };
+  drawCapEdit();
+}
+// 크게 보는 그림만 다시 그린다 (끌 때마다)
+function drawCapEdit() {
+  const i = S.capEdit;
+  if (i == null || ed.i !== i) return;
+  const W = ed.img.naturalWidth, H = ed.img.naturalHeight;
+  if (capCv.width !== W) { capCv.width = W; capCv.height = H; }
+  const ctx = capCv.getContext('2d');
+  const text = (S.cap.texts[i] || '').trim();
+  const st = capStyleFor(i);
+  ed.L = captionLayout(ctx, W, H, text, st);
+  // 그림 밖으로 나가지 않게 막힌 위치를 저장 (다음 끌기도 여기서 시작)
+  S.cap.styles[i] = { ...st, x: +ed.L.x.toFixed(4), y: +ed.L.y.toFixed(4) };
+  composeStill(ctx, ed.img, ed.box, { caption: text, capStyle: S.cap.styles[i] });
+  capCv.dataset.x = String(S.cap.styles[i].x); capCv.dataset.y = String(S.cap.styles[i].y);
+  capCv.dataset.size = st.size; capCv.dataset.color = st.color;
+}
+function renderCapEdit() {
+  const i = S.capEdit, p = S.poses[i], st = capStyleFor(i);
+  capCv.setAttribute('aria-label', `${p.label} 그림의 글자 «${(S.cap.texts[i] || '').trim()}» — 끌거나 화살표 키로 옮겨요`);
+  const sb = $('#capSizes'); sb.innerHTML = '';
+  for (const z of CAPTION_SIZES) {
+    sb.appendChild(optButton({ id: z.id, t: z.ko, pressed: st.size === z.id, onPick: () => { setCapStyle({ size: z.id }); renderCapEdit(); $(`#capSizes [data-id="${z.id}"]`)?.focus(); } }));
+  }
+  const cb = $('#capColors'); cb.innerHTML = '';
+  for (const c of CAPTION_COLORS) {
+    const b = colorButton(c, () => { setCapStyle({ color: c.id }); renderCapEdit(); $(`#capColors [data-id="${c.id}"]`)?.focus(); });
+    b.setAttribute('aria-label', `글자색 ${c.ko}`);
+    b.setAttribute('aria-pressed', String(st.color === c.id));
+    cb.appendChild(b);
+  }
+  drawCapEdit();
+}
+const cvPoint = (e) => { const r = capCv.getBoundingClientRect(); return { x: (e.clientX - r.left) / r.width, y: (e.clientY - r.top) / r.height }; };
+capCv.addEventListener('pointerdown', (e) => {
+  if (S.capEdit == null || !ed.L) return;
+  e.preventDefault();
+  capCv.setPointerCapture?.(e.pointerId);
+  capCv.focus({ preventScroll: true });
+  const p = cvPoint(e), W = capCv.width, H = capCv.height, L = ed.L;
+  // 글자 밖을 누르면 글자를 그 자리로 옮기고, 글자를 잡으면 잡은 자리 그대로 끈다
+  const inside = Math.abs(p.x * W - L.cx) <= L.w / 2 && Math.abs(p.y * H - L.cy) <= L.h / 2;
+  if (!inside) setCapStyle({ x: p.x, y: p.y });
+  const st = capStyleFor(S.capEdit);
+  ed.drag = { id: e.pointerId, px: p.x, py: p.y, sx: st.x, sy: st.y };
+});
+capCv.addEventListener('pointermove', (e) => {
+  const d = ed.drag;
+  if (!d || d.id !== e.pointerId) return;
+  e.preventDefault();
+  const p = cvPoint(e);
+  setCapStyle({ x: d.sx + (p.x - d.px), y: d.sy + (p.y - d.py) });
+});
+const endDrag = (e) => { if (ed.drag && ed.drag.id === e.pointerId) ed.drag = null; };
+capCv.addEventListener('pointerup', endDrag);
+capCv.addEventListener('pointercancel', endDrag);
+// 키보드: 화살표로 2%씩 (Shift 와 함께면 8%)
+capCv.addEventListener('keydown', (e) => {
+  const mv = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
+  if (!mv || S.capEdit == null) return;
+  e.preventDefault();
+  const k = e.shiftKey ? 0.08 : 0.02, st = capStyleFor(S.capEdit);
+  setCapStyle({ x: st.x + mv[0] * k, y: st.y + mv[1] * k });
+});
+$('#capReset').addEventListener('click', () => { setCapStyle({ x: CAPTION_DEFAULT.x, y: CAPTION_DEFAULT.y }); });
+// 세 장 모두 이 위치로: 위치·크기·색을 다른 그림에도 똑같이
+$('#capAll').addEventListener('click', () => {
+  const st = capStyleFor(S.capEdit);
+  S.poses.forEach((_, j) => { S.cap.styles[j] = { ...st }; });
+  toast('세 장 모두 이 위치로 바꿨어요', 2200);
+});
 
 // ---------- 11. 움직임 고르기 · GIF 미리보기 ----------
 // 움직임 카드를 고르면 바로 미리보기 GIF 가 바뀐다. 한 장 움직임(까딱까딱·통통·흔들흔들·두근두근·부들부들)은 표정 1장,
@@ -507,12 +692,12 @@ async function selectMotion(id) {
 }
 // «고개 갸웃» 원화: 기준 그림·그림체마다 한 번만 만든다 (하루 한도 1장). «갸웃 다시 뽑기»로만 다시 만든다.
 async function ensureTilt(force) {
-  const key = hash(S.base) + S.a.style;
+  const key = hash(S.base) + S.a.style + (S.a.styleExtra || '');
   if (!force && S.tilt && S.tiltFor === key) return true;
   if (blocked()) return false;
   loading(true, '고개를 갸웃하는 중…');
   try {
-    const j = await api({ action: 'tilt', style: S.a.style, baseImage: S.base });
+    const j = await api({ action: 'tilt', ...userFields(), baseImage: S.base });
     S.tilt = j.images[0].dataUrl; S.tiltFor = key;
     return true;
   } catch (e) { if (!hitLimit(e)) toast(e.message); return false; } finally { loading(false); }
@@ -535,7 +720,8 @@ async function updatePreview() {
   btn.textContent = '이걸로 완성하기'; btn.setAttribute('aria-disabled', 'false');
   try {
     const caps = m.id === 'tilt' ? [] : S.selected.map(captionFor);
-    const g = await makeGif(srcs, { motion: m.id, frameMs: Number($('#optSpeed').value), badge: badgeOn(), captions: caps });
+    const capSt = m.id === 'tilt' ? [] : S.selected.map(capStyleFor);
+    const g = await makeGif(srcs, { motion: m.id, frameMs: Number($('#optSpeed').value), badge: badgeOn(), captions: caps, captionStyles: capSt });
     if (run !== updatePreview.run) return;
     S.gif = g;
     if (previewUrl) URL.revokeObjectURL(previewUrl);
@@ -587,7 +773,7 @@ async function redoPose(i) {
   if (blocked()) return;
   loading(true, `«${S.poses[i].label}» 다시 만드는 중…`);
   try {
-    const j = await api({ action: 'pose', style: S.a.style, baseImage: S.base, emotions: [S.poses[i].id] });
+    const j = await api({ action: 'pose', ...userFields(), baseImage: S.base, emotions: [S.poses[i].id] });
     S.poses[i] = j.images[0];
     if (!S.poses[i].dataUrl) S.selected = S.selected.filter((x) => x !== i);
   } catch (e) { if (!hitLimit(e)) toast(e.message); } finally { loading(false); renderMotion(); }
@@ -618,7 +804,7 @@ async function fillDownloads(box, { gif, poses, prefix = '', save = '', who = ''
   const out = [];
   if (gif) dlLink(box, url(gif.blob), `나만의_이모티콘_${prefix}움직이는_AI생성.gif`, `${who}움직이는 이모티콘 저장`, true);
   for (const [n, { p, i }] of ok.entries()) {
-    const blob = await labeledPng(p.dataUrl, badgeOn(), captionFor(i));
+    const blob = await labeledPng(p.dataUrl, badgeOn(), captionFor(i), capStyleFor(i));
     if (!isLive()) return out;
     const u = url(blob);
     dlLink(box, u, `나만의_이모티콘_${prefix}${n + 1}_${p.label}_AI생성.png`, `${who}${p.label} PNG 저장`, !gif && n === 0);
@@ -682,18 +868,18 @@ async function makePartner() {
   if (!P.kind) return toast('어떤 짝꿍인지 먼저 골라 주세요.');
   const { hint, choices } = partnerToPrompt(S.a, P);
   const ids = S.poses.map((p) => p.id); // 내 표정과 같은 3개
-  const sig = hash(S.base) + S.a.style + JSON.stringify(choices) + ids.join(',');
+  const sig = hash(S.base) + S.a.style + (S.a.styleExtra || '') + JSON.stringify(choices) + ids.join(',');
   if (S.partner && S.partner.sig === sig && S.partner.poses.some((p) => p.dataUrl)) return go(14);
   loading(true, '짝꿍을 그리는 중…');
   try {
     // 짝꿍 기준이 이미 있으면(표정만 실패했던 경우) 다시 그리지 않는다 — 실제 모드 비용 보호
     if (!(S.partner && S.partner.sig === sig && S.partner.base)) {
-      const j = await api({ action: 'partner', style: S.a.style, baseImage: S.base, partnerHint: hint, choices });
+      const j = await api({ action: 'partner', ...userFields(), baseImage: S.base, partnerHint: hint, choices });
       S.partner = { sig, base: j.images[0].dataUrl, poses: [], gif: null };
       if (SAVE) await saveForCheck('partner_base.png', S.partner.base);
     }
     $('#loadTitle').textContent = '짝꿍 표정 3개를 만드는 중…';
-    const k = await api({ action: 'pose', style: S.a.style, baseImage: S.partner.base, emotions: ids });
+    const k = await api({ action: 'pose', ...userFields(), baseImage: S.partner.base, emotions: ids });
     S.partner.poses = k.images; S.partner.gif = null;
     loading(false);
     if (!S.partner.poses.some((p) => p.dataUrl)) return toast('짝꿍 표정을 만들지 못했어요. 잠시 후 다시 눌러 주세요.');
@@ -718,7 +904,7 @@ async function renderPartnerDone() {
     for (const [i, p] of pp.poses.entries()) if (sel.length < need && p.dataUrl && !sel.includes(i)) sel.push(i);
     sel = sel.slice(0, need);
     if (sel.length === need) {
-      pp.gif = await makeGif(sel.map((i) => pp.poses[i].dataUrl), { motion: mid, frameMs: Number($('#optSpeed').value), badge: badgeOn(), captions: sel.map(captionFor) });
+      pp.gif = await makeGif(sel.map((i) => pp.poses[i].dataUrl), { motion: mid, frameMs: Number($('#optSpeed').value), badge: badgeOn(), captions: sel.map(captionFor), captionStyles: sel.map(capStyleFor) });
       if (!live()) return;
       saveForCheck('partner_emoticon.gif', pp.gif.blob);
     }

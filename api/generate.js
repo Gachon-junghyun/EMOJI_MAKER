@@ -3,6 +3,7 @@
 //   POST → { action: "base" | "revise" | "pose" | "tilt", ... } → { mode, images: [{ id, label, dataUrl }], note? }
 //          base 는 reference(선택): 사용자가 그린/올린 그림 PNG data URL (디코드 후 2MB 이하, 넘으면 400)
 //               styleHint(선택): 설문 답을 영어 지시로 바꾼 것 · choices(선택): { species, color, accessories } (데모가 그림에 반영)
+//          모든 action 에 styleExtra(선택, 80자)·useText(선택, 60자): 사용자가 직접 적은 그림체 요청·쓰는 곳 (넘으면 400)
 //          모든 action 에 style(선택): public/styles.json 의 id (예: "s12_real"). 모르는 id 는 버린다(예전 프롬프트 그대로).
 //          tilt: baseImage 를 레퍼런스로 «고개 갸웃» 1장 (실제 AI 만, 하루 한도 1장으로 셈)
 //          partner: baseImage(내 캐릭터) + partnerHint(영어 한 줄) + choices({ species?, color? }) → 짝꿍 기준 1장 (1장으로 셈)
@@ -10,11 +11,13 @@
 'use strict';
 const { getProvider } = require('../lib/providers');
 const { resizePNG } = require('../lib/png');
-const { EMOTIONS, styleById } = require('../lib/prompts');
+const { EMOTIONS, styleById, withUserText } = require('../lib/prompts');
 const { SPECIES, ACCESSORIES, COLORS } = require('../lib/demo-draw');
 
 const MAX_BODY = 12 * 1024 * 1024;
 const MAX_TASTE = 300, MAX_SITUATION = 200, MAX_REVISION = 120, MAX_STYLE_HINT = 600, MAX_PARTNER_HINT = 300;
+// 사용자가 직접 적는 한 줄 (브라우저 public/survey.js 와 같은 상한). 줄바꿈을 뺀 뒤 넘으면 400 — 잘라서 보내지 않는다.
+const MAX_USE_TEXT = 60, MAX_STYLE_EXTRA = 80;
 const MAX_REFERENCE = 2 * 1024 * 1024; // 그림 레퍼런스 상한 (브라우저에서 최대 1024px PNG 로 줄여 보낸다)
 
 // 실제 AI 모드 비용 보호: 하루(한국 시간 자정 기준) 이미지 생성 장 수 제한.
@@ -99,6 +102,14 @@ function cleanChoices(c) {
 // 결과 그림은 512×512 로 줄여 돌려준다 (실제 AI 1024px PNG 가 장당 1.4~1.7MB 라 폰에서 느림). 투명·tEXt 유지.
 const OUT_SIZE = 512;
 const toDataUrl = (png) => `data:image/png;base64,${resizePNG(png, OUT_SIZE).toString('base64')}`;
+/** 사용자 한 줄: 줄바꿈·제어 문자 → 공백 하나, 앞뒤 공백 제거. 글이 아니거나 max 를 넘으면 400 */
+function userLine(v, max, what) {
+  if (v == null || v === '') return '';
+  if (typeof v !== 'string') throw Object.assign(new Error(`${what} 글은 글자로 보내 주세요`), { status: 400 });
+  const s = v.replace(/[\u0000-\u001f\u007f\u2028\u2029]/g, ' ').replace(/\s+/g, ' ').trim();
+  if (s.length > max) throw Object.assign(new Error(`${what} 글은 ${max}자까지 적을 수 있어요`), { status: 400 });
+  return s;
+}
 const clean = (s, max) => String(s || '').replace(/[\u0000-\u001f]/g, ' ').trim().slice(0, max);
 
 module.exports = async function handler(req, res) {
@@ -115,7 +126,12 @@ module.exports = async function handler(req, res) {
     const action = body.action;
     const ip = String(req.headers['x-forwarded-for'] || req.socket?.remoteAddress || 'local').split(',')[0].trim();
     const counting = !mode.demo || LIMIT_IN_DEMO;
-    const style = styleById(body.style); // 그림체: 기준·고치기·표정·갸웃 모두 같은 그림체
+    // 그림체: 기준·고치기·표정·갸웃·짝꿍 모두 같은 그림체 + 같은 사용자 요청
+    //   styleExtra(선택, 80자): «선이나 느낌을 더 적어 볼까요?» · useText(선택, 60자): 쓰는 곳 «기타 — 직접 적기»
+    const style = withUserText(styleById(body.style), {
+      extra: userLine(body.styleExtra, MAX_STYLE_EXTRA, '그림체 자세히'),
+      useText: userLine(body.useText, MAX_USE_TEXT, '쓰는 곳'),
+    });
 
     if (action === 'base') {
       const taste = clean(body.taste, MAX_TASTE), situation = clean(body.situation, MAX_SITUATION);

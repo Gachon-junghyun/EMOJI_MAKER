@@ -53,6 +53,18 @@ export function drawAiBadge(ctx, W, H) {
 //   360 GIF: 띠 0~96px, 캐릭터는 236px 안·발밑 340px → 통통·까딱 움직여도 띠 아래
 //   512 PNG: 같은 비율 (띠 0~0.24, 캐릭터 0.70 안·발밑 0.95)
 export const CAPTION_INK = '#1d2045';
+// 글자색: 진한 남색(기본) · 흰색 · 검정 · 빨강 · 분홍. 외곽선은 흰색 그대로 — 흰 글자만 흰 외곽선이면 안 보여서 남색 외곽선.
+export const CAPTION_COLORS = [
+  { id: 'navy', ko: '남색', hex: CAPTION_INK },
+  { id: 'white', ko: '흰색', hex: '#ffffff', stroke: CAPTION_INK },
+  { id: 'black', ko: '검정', hex: '#111111' },
+  { id: 'red', ko: '빨강', hex: '#e0262f' },
+  { id: 'pink', ko: '분홍', hex: '#ff4f9a' },
+];
+// 글자 크기: 보통 = 예전 크기 (360 기준 54px). 길면 가로 92% 안에 들게 줄인다.
+export const CAPTION_SIZES = [{ id: 's', ko: '작게', k: 0.72 }, { id: 'm', ko: '보통', k: 1 }, { id: 'l', ko: '크게', k: 1.3 }];
+// 글자 위치: 그림 크기에 대한 비율(0~1)로 글자 가운데. 처음 위치 = 위쪽 띠(높이 25%) 가운데 (예전과 같은 자리)
+export const CAPTION_DEFAULT = { x: 0.5, y: 0.13, size: 'm', color: 'navy' };
 const CAP_FONT = (px) => `400 ${px}px Jua, Pretendard, system-ui, sans-serif`;
 const cleanCaption = (t) => String(t || '').replace(/\s+/g, ' ').trim();
 export async function ensureCaptionFont(texts) {
@@ -60,36 +72,58 @@ export async function ensureCaptionFont(texts) {
   if (!document.fonts) return;
   await Promise.all([document.fonts.load('400 40px Jua', s), document.fonts.load('500 40px Pretendard', s)]).catch(() => {});
 }
-/** 글자 크기: 띠 높이·가로 92% 안에서 가장 크게 (360 기준 최대 54px, 최소 36px) */
-function captionSize(ctx, W, text) {
-  let px = Math.round(W * 0.15);
-  const min = Math.round(W * 0.1);
+/** 글자 크기: 크기 배율 × (360 기준 54px), 가로 92% 를 넘으면 줄인다 (최소 360 기준 25px) */
+function captionSize(ctx, W, text, k = 1) {
+  let px = Math.round(W * 0.15 * k);
+  const min = Math.round(W * 0.07);
   ctx.font = CAP_FONT(px);
   const w = ctx.measureText(text).width + px * 0.22;
   if (w > W * 0.92) px = Math.max(min, Math.floor(px * (W * 0.92) / w));
   return px;
 }
-/** 띠(위쪽) 가운데에 글자를 그린다. 실제로 그려진 글자 높이(px)를 돌려준다 */
-export function drawCaption(ctx, W, H, text) {
+/**
+ * 글자가 차지할 자리: 글자 가운데를 (x, y) 비율에 두되 외곽선까지 그림 밖으로 나가지 않게 막는다.
+ * @returns {{px, cx, cy, x, y, w, h, top, bottom, lw}} cx·cy 픽셀, x·y 막은 뒤 비율, w·h 외곽선 포함 크기
+ */
+export function captionLayout(ctx, W, H, text, st = {}) {
+  const t = cleanCaption(text);
+  const o = { ...CAPTION_DEFAULT, ...st };
+  const k = (CAPTION_SIZES.find((z) => z.id === o.size) || CAPTION_SIZES[1]).k;
+  ctx.save();
+  const px = captionSize(ctx, W, t, k);
+  ctx.font = CAP_FONT(px);
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  const m = ctx.measureText(t);
+  ctx.restore();
+  const lw = Math.max(4, px * 0.22);
+  const pad = lw / 2 + Math.max(3, W * 0.012); // 외곽선 + 가장자리 여유 (메신저가 모서리를 둥글게 잘라도 남게)
+  const halfW = Math.max(m.actualBoundingBoxLeft || 0, m.actualBoundingBoxRight || 0, m.width / 2) + pad;
+  const up = (m.actualBoundingBoxAscent || px * 0.5) + pad, down = (m.actualBoundingBoxDescent || px * 0.3) + pad;
+  const clamp = (v, lo, hi) => (lo > hi ? (lo + hi) / 2 : Math.min(hi, Math.max(lo, v)));
+  const cx = clamp(Number(o.x) * W, halfW, W - halfW);
+  const cy = clamp(Number(o.y) * H, up, H - down);
+  return { px, cx, cy, x: cx / W, y: cy / H, w: halfW * 2, h: up + down, top: cy - up, bottom: cy + down, lw };
+}
+/** 글자를 그린다 (흰 외곽선 + 고른 색). st: { x, y, size, color } — 없으면 위쪽 띠 가운데 남색. 그려진 글자 높이(px)를 돌려준다 */
+export function drawCaption(ctx, W, H, text, st = {}) {
   const t = cleanCaption(text);
   if (!t) return 0;
-  const band = H * 0.25;
+  const L = captionLayout(ctx, W, H, t, st);
+  const col = CAPTION_COLORS.find((c) => c.id === (st.color || CAPTION_DEFAULT.color)) || CAPTION_COLORS[0];
   ctx.save();
-  const px = captionSize(ctx, W, t);
-  ctx.font = CAP_FONT(px);
+  ctx.font = CAP_FONT(L.px);
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.lineJoin = 'round';
   ctx.miterLimit = 2;
-  const y = band * 0.52;
-  ctx.lineWidth = Math.max(4, px * 0.22);
-  ctx.strokeStyle = '#ffffff';
-  ctx.strokeText(t, W / 2, y);
-  ctx.fillStyle = CAPTION_INK;
-  ctx.fillText(t, W / 2, y);
+  ctx.lineWidth = L.lw;
+  ctx.strokeStyle = col.stroke || '#ffffff';
+  ctx.strokeText(t, L.cx, L.cy);
+  ctx.fillStyle = col.hex;
+  ctx.fillText(t, L.cx, L.cy);
   const m = ctx.measureText(t);
   ctx.restore();
-  return Math.round((m.actualBoundingBoxAscent || px * 0.8) + (m.actualBoundingBoxDescent || 0));
+  return Math.round((m.actualBoundingBoxAscent || L.px * 0.8) + (m.actualBoundingBoxDescent || 0));
 }
 
 // 움직임 고르기 (10단계 «글자를 넣을까요?» → 11단계 화면 «어떻게 움직일까요?»)
@@ -134,6 +168,7 @@ export async function makeGif(srcs, opt) {
   const motion = opt.motion || 'swap';
   // 글자: 그림마다 하나 (opt.captions[k]). «고개 갸웃»은 표정 그림이 아니라 기준 그림이라 글자를 넣지 않는다.
   const caps = motion === 'tilt' ? [] : (opt.captions || []).map(cleanCaption);
+  const capSt = opt.captionStyles || []; // 그림마다 글자 위치·크기·색 (10단계 편집)
   const withCap = caps.some(Boolean);
   if (withCap) await ensureCaptionFont(caps);
   const fit = withCap ? 236 : FIT;
@@ -146,7 +181,7 @@ export async function makeGif(srcs, opt) {
   const frames = [];
   let capPx = 0;
   const push = (k = 0) => {
-    if (caps[k]) capPx = Math.max(capPx, drawCaption(ctx, W, H, caps[k]));
+    if (caps[k]) capPx = Math.max(capPx, drawCaption(ctx, W, H, caps[k], capSt[k]));
     if (opt.badge) drawAiBadge(ctx, W, H);
     frames.push(ctx.getImageData(0, 0, W, H));
   };
@@ -290,33 +325,44 @@ function addPngText(u8, key, value) {
 }
 
 /**
- * 저장할 한 장 그리기: 글자가 있으면 캐릭터를 아래쪽(경계 상자를 가로세로 70% 안, 발밑 95%)에 다시 놓고 위쪽 띠에 글자.
- * 글자가 없으면 원본 그대로. badge 는 실제 AI 모드에서만 켠다(app.js).
+ * 저장할 한 장 그리기: 글자가 있으면 캐릭터를 아래쪽(경계 상자를 가로세로 70% 안, 발밑 95%)에 다시 놓고 글자를 얹는다
+ * (글자 위치·크기·색은 capStyle — 기본은 위쪽 띠 가운데). 글자가 없으면 원본 그대로. badge 는 실제 AI 모드에서만 켠다(app.js).
+ * composeStill: 이미 불러온 그림으로 바로 그리기 (10단계 글자 옮기기 화면이 끌 때마다 다시 그린다. 글꼴은 미리 불러 둘 것)
  */
-export async function renderStill(src, { badge = false, caption = '' } = {}) {
-  const img = await loadImage(src);
-  const c = document.createElement('canvas');
-  const W = (c.width = img.naturalWidth), H = (c.height = img.naturalHeight);
-  const ctx = c.getContext('2d');
+export function composeStill(ctx, img, box, { badge = false, caption = '', capStyle = null } = {}) {
+  const W = ctx.canvas.width, H = ctx.canvas.height;
+  ctx.clearRect(0, 0, W, H);
   ctx.imageSmoothingQuality = 'high';
   const cap = cleanCaption(caption);
-  let capPx = 0;
+  let capPx = 0, capBox = null;
   if (cap) {
-    await ensureCaptionFont([cap]);
-    const b = alphaBBox(img);
+    const b = box || alphaBBox(img);
     const s = Math.min((W * 0.7) / b.w, (H * 0.7) / b.h);
     ctx.drawImage(img, b.x, b.y, b.w, b.h, W / 2 - (b.w * s) / 2, H * 0.95 - b.h * s, b.w * s, b.h * s);
-    capPx = drawCaption(ctx, W, H, cap);
-  } else ctx.drawImage(img, 0, 0);
+    capPx = drawCaption(ctx, W, H, cap, capStyle || {});
+    const L = captionLayout(ctx, W, H, cap, capStyle || {});
+    capBox = [(L.cx - L.w / 2) / W, L.top / H, (L.cx + L.w / 2) / W, L.bottom / H]; // 글자 자리 (외곽선 포함, 비율)
+  } else ctx.drawImage(img, 0, 0, W, H);
   if (badge) drawAiBadge(ctx, W, H);
-  return { canvas: c, captionPx: capPx };
+  return { capPx, capBox };
+}
+export async function renderStill(src, { badge = false, caption = '', capStyle = null } = {}) {
+  const img = await loadImage(src);
+  const c = document.createElement('canvas');
+  c.width = img.naturalWidth; c.height = img.naturalHeight;
+  const cap = cleanCaption(caption);
+  if (cap) await ensureCaptionFont([cap]);
+  const { capPx, capBox } = composeStill(c.getContext('2d'), img, null, { badge, caption: cap, capStyle });
+  return { canvas: c, captionPx: capPx, capBox };
 }
 
 /** 원본 PNG(data URL) → (선택) 글자 + 보이는 배지 + 메타데이터 표시 PNG Blob */
-export async function labeledPng(src, badge, caption = '') {
-  const { canvas: c } = await renderStill(src, { badge, caption });
+export async function labeledPng(src, badge, caption = '', capStyle = null) {
+  const { canvas: c, capBox } = await renderStill(src, { badge, caption, capStyle });
   const blob = await new Promise((r) => c.toBlob(r, 'image/png'));
   const u8 = new Uint8Array(await blob.arrayBuffer());
-  const out = addPngText(u8, 'Comment', 'AI-generated image (Korean: AI saengseong). Created with an AI emoticon maker.');
+  let out = addPngText(u8, 'Comment', 'AI-generated image (Korean: AI saengseong). Created with an AI emoticon maker.');
+  // 글자 자리(비율 x0,y0,x1,y1) — tools/check-assets.js 가 «캐릭터 중심»을 잴 때 사용자가 옮긴 글자를 빼려고
+  if (capBox) out = addPngText(out, 'Caption-Box', capBox.map((v) => v.toFixed(4)).join(','));
   return new Blob([out], { type: 'image/png' });
 }

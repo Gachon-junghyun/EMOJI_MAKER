@@ -1,5 +1,5 @@
 // 결과물 검사: node tools/check-assets.js [폴더=out]
-//   PNG: 크기, 정사각형 여부, 알파 채널 유무, 투명 픽셀 비율, 네 모서리 투명 여부, 캐릭터(알파>=16) 중심 위치, AI 표시(tEXt)
+//   PNG: 크기, 정사각형 여부, 알파 채널 유무, 투명 픽셀 비율, 네 모서리 투명 여부, 캐릭터(알파>=16) 중심 위치(글자 자리 tEXt Caption-Box 는 뺌), AI 표시(tEXt)
 //   GIF: 크기, 프레임 수(≤24), 용량, 프레임별 투명 인덱스 사용, 네 모서리가 모든 프레임에서 투명인지(LZW 디코드), 주석(AI 표시)
 'use strict';
 const fs = require('fs');
@@ -17,21 +17,28 @@ function checkPNG(file) {
   ok(w === h, `정사각형 (${w}x${h})`);
   ok(colorType === 6 && rgba, `RGBA 알파 채널 (colorType=${colorType})`);
   if (!rgba) return;
+  // 글자를 얹은 PNG 는 글자 자리(tEXt Caption-Box, 비율)를 «캐릭터 중심» 계산에서 뺀다 — 사용자가 글자를 옆·아래로 옮길 수 있어서
+  const t = readText(buf);
+  const cb = /^[\d.]+(,[\d.]+){3}$/.test(t['Caption-Box'] || '') ? t['Caption-Box'].split(',').map(Number) : null;
+  const inCap = (x, y) => cb && x >= cb[0] * w && x <= cb[2] * w && y >= cb[1] * h && y <= cb[3] * h;
   let zero = 0, minA = 255, maxA = 0, x0 = w, y0 = h, x1 = -1, y1 = -1;
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
     const a = rgba[(y * w + x) * 4 + 3];
     if (a === 0) zero++;
     minA = Math.min(minA, a); maxA = Math.max(maxA, a);
     const inBadge = x > w * 0.78 && y > h * 0.9; // 오른쪽 아래 «AI 생성» 배지 자리는 캐릭터 위치 계산에서 뺀다
-    if (a >= 16 && !inBadge) { x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y); }
+    if (a >= 16 && !inBadge && !inCap(x, y)) { x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y); }
   }
   const corners = [[0, 0], [w - 1, 0], [0, h - 1], [w - 1, h - 1]].map(([x, y]) => rgba[(y * w + x) * 4 + 3]);
   ok(minA === 0 && maxA === 255, `알파 범위 ${minA}..${maxA}`);
   ok(corners.every((a) => a === 0), `네 모서리 투명 (알파 ${corners.join(',')})`);
   console.log(`      투명 픽셀 ${(zero / (w * h) * 100).toFixed(1)}%`);
   const cxp = ((x0 + x1) / 2 / w * 100).toFixed(1), cyp = ((y0 + y1) / 2 / h * 100).toFixed(1);
-  ok(Math.abs(cxp - 50) < 10 && Math.abs(cyp - 50) < 12, `캐릭터 중심 (${cxp}%, ${cyp}%) · 경계 ${x1 - x0 + 1}x${y1 - y0 + 1}`);
-  const t = readText(buf);
+  if (cb) {
+    // 글자를 얹으면 캐릭터를 줄여 아래로 내린다(motion.js composeStill: 가로 가운데, 발밑 95%) → 그 자리인지 본다
+    const foot = ((y1 + 1) / h * 100).toFixed(1);
+    ok(Math.abs(cxp - 50) < 10 && Math.abs(foot - 95) < 3, `캐릭터 자리 (가로 가운데 ${cxp}%, 발밑 ${foot}%) · 경계 ${x1 - x0 + 1}x${y1 - y0 + 1} · 글자 자리 (${cb.map((v) => Math.round(v * 100)).join(',')})% 뺌`);
+  } else ok(Math.abs(cxp - 50) < 10 && Math.abs(cyp - 50) < 12, `캐릭터 중심 (${cxp}%, ${cyp}%) · 경계 ${x1 - x0 + 1}x${y1 - y0 + 1}`);
   ok(/AI-generated/i.test(t.Comment || ''), `AI 생성 표시(tEXt Comment): "${(t.Comment || '').slice(0, 40)}"`);
 }
 

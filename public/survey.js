@@ -73,11 +73,54 @@ export const CAPTIONS = {
   ok: { friends: 'ㅇㅋ!', couple: '알겠어♥', family: '네네!', work: '확인!' },
 };
 export const CAPTION_MAX = 8; // 직접 고칠 때 최대 글자 수 (360px GIF 에서 읽히는 크기를 지키려고)
+
+// «다른 말» 버튼으로 차례로 바꿔 보는 추천 (표정마다 말투 두 가지: 편한 말 = 친구 단톡·연인, 높임말 = 가족·회사).
+// 맨 앞은 위 CAPTIONS(표정 × 쓰는 곳 추천 1개), 그다음 이 목록에서 겹치지 않는 것. 모두 8자 이하.
+// ♥·♡·… 는 Jua 에 없어 Pretendard 가 대신 그린다(tools/caption-glyph-check.js 로 글꼴 두 개에 다 있는지 확인).
+export const CAPTION_MORE = {
+  joy: { casual: ['개좋아!', '신난다', 'ㅋㅋㅋ', '야호!', '히히', '좋아♥'], polite: ['좋아요', '신나요!', '기뻐요', '넵!', '최고예요'] },
+  sad: { casual: ['힝..', '울먹', 'ㅠㅠ', '시무룩', '흑흑', '속상해'], polite: ['속상해요', '아쉽네요', '흑흑..', '슬퍼요ㅠ', '시무룩'] },
+  surprise: { casual: ['헐!', '헉!?', '대박!!', '깜놀!', '뭐야?!', '어머나!'], polite: ['어머나!', '앗!', '헉!', '놀랐어요', '정말요?!'] },
+  angry: { casual: ['킹받네', '흥!', '부글부글', '빡침!', '으으!', '이건좀…'], polite: ['이건좀…', '음…', '흠..', '곤란해요', '으으'] },
+  love: { casual: ['사랑해', '사랑해♥', '쪽♥', '좋아해', '최고야', '하트뿅~'], polite: ['사랑해요', '최고예요', '감동이에요', '좋아요♥', '짱이에요'] },
+  sleepy: { casual: ['잘자!', '쿨쿨', '졸려…', '잘자♥', '굿밤~', '하암..'], polite: ['잘게요', '주무세요~', '졸려요…', '굿밤!', '퇴근!'] },
+  thanks: { casual: ['ㄱㅅㄱㅅ', '고마워!', '감동ㅠㅠ', '땡큐!', '고마워♥', '최고!'], polite: ['감사해요', '감사합니다', '고마워요!', '덕분이에요', '감동ㅠㅠ'] },
+  ok: { casual: ['ㅇㅋ!', '오케이~', '콜!', '넵!', '알겠어♥', '좋아!'], polite: ['네네!', '확인!', '넵!', '알겠어요', '좋아요!'] },
+};
+const TONE = { friends: 'casual', couple: 'casual', family: 'polite', work: 'polite' };
+/** 표정 id · 쓰는 곳 id → 차례로 보여 줄 추천 글 목록 (첫 번째가 기본 추천) */
+export function captionList(emotion, use) {
+  const row = CAPTIONS[emotion];
+  if (!row) return [''];
+  const more = (CAPTION_MORE[emotion] || {})[TONE[use] || 'casual'] || [];
+  return [...new Set([row[use] || row.friends, ...more])];
+}
 /** 표정 id · 쓰는 곳 id → 추천 글 (모르는 표정이면 빈 글) */
 export function recommendCaption(emotion, use) {
-  const row = CAPTIONS[emotion];
-  return row ? row[use] || row.friends : '';
+  return captionList(emotion, use)[0];
 }
+
+// ---------- 사용자가 직접 적는 한 줄 (이미지 프롬프트로 들어간다) ----------
+export const USE_TEXT_MAX = 60;     // 쓰는 곳 «기타 — 직접 적기»
+export const STYLE_EXTRA_MAX = 80;  // 그림체 «선이나 느낌을 더 적어 볼까요?»
+/** 줄바꿈·제어 문자를 빼고 공백을 하나로, 최대 글자 수까지 (서버 api/generate.js 도 같은 규칙으로 다시 검사) */
+export function cleanLine(s, max) {
+  return String(s || '').replace(/[\u0000-\u001f\u007f\u2028\u2029]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, max);
+}
+// 기타 상황 낱말 → 가까운 쓰는 곳 말투 (글자 추천·표정 추천용). 못 찾으면 친구 단톡(편한 말).
+const USE_WORDS = [
+  ['work', /회사|직장|동료|팀장|상사|부장|과장|업무|출근|퇴근|거래처|선배님|교수님|알바/],
+  ['family', /엄마|아빠|부모|가족|효도|할머니|할아버지|이모|삼촌|고모|어머니|아버지|시댁|친정|형제|자매/],
+  ['couple', /연인|애인|남친|여친|남자친구|여자친구|커플|자기|썸|신랑|신부|남편|아내|와이프|사랑/],
+  ['friends', /친구|단톡|동아리|동기|학교|과팅|밈|게임|모임|반톡|친한/],
+];
+export function inferUse(text) {
+  const t = String(text || '');
+  for (const [id, re] of USE_WORDS) if (re.test(t)) return id;
+  return 'friends';
+}
+/** 설문 답의 쓰는 곳 → 말투를 고를 때 쓸 4가지 중 하나 (기타면 적은 낱말로) */
+export const toneUse = (a = {}) => (a.use === 'custom' ? inferUse(a.useText) : a.use || 'friends');
 
 /** 화면 읽기용 색 이름: «하늘색»·«갈색»처럼 이미 «색»으로 끝나면 덧붙이지 않는다 */
 export const colorLabel = (c) => (/색$/.test(c.ko) ? c.ko : `${c.ko}색`);
@@ -127,6 +170,9 @@ export function surveyToPrompt(a = {}) {
   const col = find(COLORS, a.color);
   const per = find(PERSONAS, a.persona);
   const use = find(USES, a.use);
+  // 기타 — 직접 적기: 적은 글은 styleHint 에 넣지 않고 따로 보낸다(서버가 길이를 다시 재고 따옴표로 감싸 프롬프트에 넣는다)
+  const useText = a.use === 'custom' ? cleanLine(a.useText, USE_TEXT_MAX) : '';
+  const styleExtra = cleanLine(a.styleExtra, STYLE_EXTRA_MAX);
   const accs = (a.accessories || []).map((id) => find(ACCESSORIES, id)).filter(Boolean);
 
   const what = sp ? sp.ko : custom || '동글동글한 동물';
@@ -136,7 +182,7 @@ export function surveyToPrompt(a = {}) {
     per ? `성격은 ${per.ko}(${per.desc})` : '',
     accs.length ? `꾸미기: ${accs.map((x) => x.ko).join(', ')}` : '',
   ].filter(Boolean).join('. ').slice(0, 300);
-  const situation = use ? use.ko2.slice(0, 200) : '';
+  const situation = use ? use.ko2.slice(0, 200) : useText ? '사용자가 직접 적은 상황(아래 따옴표)' : '';
 
   const styleHint = [
     sp ? `Character type: ${sp.en}.` : custom ? `Character type (user's own words, may be Korean): "${custom}".` : '',
@@ -153,13 +199,14 @@ export function surveyToPrompt(a = {}) {
   };
   const summary = [
     `종류 ${what}`, colorKo ? `색 ${col ? col.ko : a.color.toLowerCase()}` : '', per ? `성격 ${per.ko}` : '',
-    use ? `쓰는 곳 ${use.ko}` : '', accs.length ? `꾸미기 ${accs.map((x) => x.ko).join('·')}` : '꾸미기 없음',
+    use ? `쓰는 곳 ${use.ko}` : useText ? `쓰는 곳 ${useText}` : '', accs.length ? `꾸미기 ${accs.map((x) => x.ko).join('·')}` : '꾸미기 없음',
   ].filter(Boolean);
-  return { taste, situation, styleHint, choices, summary };
+  return { taste, situation, styleHint, choices, summary, useText, styleExtra };
 }
 
 /** 성격·쓰는 곳 → 처음에 골라 둘 표정 3개 */
-export function recommendEmotions(a = {}) {
+export function recommendEmotions(a0 = {}) {
+  const a = { ...a0, use: toneUse(a0) };
   const per = find(PERSONAS, a.persona);
   const list = per ? per.emotions.slice() : ['joy', 'sad', 'surprise'];
   if (a.use === 'work' && list.includes('love')) list[list.indexOf('love')] = list.includes('ok') ? 'surprise' : 'ok';
