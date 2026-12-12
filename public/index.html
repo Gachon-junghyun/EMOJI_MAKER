@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#f5f6fc">
   <title>나만의 이모티콘 — 고르기만 하면 내 캐릭터가 나와요</title>
-  <meta name="description" content="그림을 못 그려도 괜찮아요. 질문에 골라 답하면 나만의 이모티콘 캐릭터·표정 3종·움직이는 이모티콘이 나와요.">
+  <meta name="description" content="그림을 못 그려도 괜찮아요. 질문에 골라 답하면 나만의 이모티콘 캐릭터·표정 3종·글자·움직이는 이모티콘·짝꿍까지 나와요.">
   <link rel="preload" href="fonts/jua-400.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="fonts/Pretendard-Bold.subset.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="style.css">
@@ -34,10 +34,10 @@
     <section class="screen" data-step="0" aria-labelledby="q0">
       <div class="intro">
         <h1 id="q0" class="q big" tabindex="-1">고르기만 하면<br>내 이모티콘이 나와요</h1>
-        <div class="examples" aria-label="이렇게 만들 수 있어요 (예시 캐릭터 3개)">
-          <img src="img/example-1.png" alt="예시: 리본을 단 분홍 토끼가 웃는 모습" width="512" height="512">
-          <img src="img/example-2.png" alt="예시: 새싹이 난 민트색 곰" width="512" height="512">
-          <img src="img/example-3.png" alt="예시: 안경을 쓴 노란 병아리가 엄지를 든 모습" width="512" height="512">
+        <div class="examples" aria-label="이렇게 만들 수 있어요 (요즘 많이 쓰는 그림체 예시 3개)">
+          <img src="img/styles/s21_softline.webp" alt="예시: 얇은 선 말랑이 그림체로 그린, 리본 단 고양이가 손을 흔드는 모습" width="360" height="360">
+          <img src="img/styles/s22_pastel.webp" alt="예시: 파스텔 동글이 그림체로 그린 분홍 고양이" width="360" height="360">
+          <img src="img/styles/s15_derp.webp" alt="예시: 병맛 그림체로 그린 분홍 고양이" width="360" height="360">
         </div>
       </div>
       <div class="bottom">
@@ -80,10 +80,15 @@
       </div>
     </section>
 
-    <!-- 3. 그림체 (견본 20장, 2열, 고르면 바로 다음) -->
+    <!-- 3. 그림체 (견본 23장, 2열, 고르면 바로 다음). 카카오 인기 분석으로 두 묶음: 제목과 여백으로만 나눈다 -->
     <section class="screen" data-step="3" aria-labelledby="q3" hidden>
       <h1 id="q3" class="q" tabindex="-1">어떤 그림체로 그릴까요?</h1>
-      <div class="opts styles" id="optStyles" role="group" aria-labelledby="q3"></div>
+      <div class="style-groups" id="optStyles">
+        <h2 class="group-t" id="stPopT">요즘 많이 쓰는 그림체</h2>
+        <div class="opts styles" id="optStylesPop" role="group" aria-labelledby="stPopT"></div>
+        <h2 class="group-t more" id="stMoreT">더 다양한 그림체</h2>
+        <div class="opts styles" id="optStylesMore" role="group" aria-labelledby="stMoreT"></div>
+      </div>
     </section>
 
     <!-- 4. 성격 -->
@@ -172,15 +177,26 @@
       </div>
     </section>
 
-    <!-- 10. 움직임 고르기 + GIF 미리보기 -->
+    <!-- 10. 글자 넣기 (표정 3장이 나온 뒤, 움직임 전). 글자는 브라우저가 Jua 로 그린다 -->
     <section class="screen" data-step="10" aria-labelledby="q10" hidden>
-      <h1 id="q10" class="q" tabindex="-1">어떻게 움직일까요?</h1>
+      <h1 id="q10" class="q" tabindex="-1">글자를 넣을까요?</h1>
+      <div class="chips uses" id="capUse" role="group" aria-label="어디서 보낼 글자예요?"></div>
+      <div class="caps" id="caps"></div>
+      <div class="bottom">
+        <button type="button" class="btn primary" id="capYes">이 글자로 넣기</button>
+        <button type="button" class="btn outline" id="capNo">글자 없이</button>
+      </div>
+    </section>
+
+    <!-- 11. 움직임 고르기 + GIF 미리보기 -->
+    <section class="screen" data-step="11" aria-labelledby="q11" hidden>
+      <h1 id="q11" class="q" tabindex="-1">어떻게 움직일까요?</h1>
       <div class="stage checker big preview" id="gifPreview" aria-live="polite"></div>
       <button type="button" class="btn small again-tilt" id="tiltAgain" hidden>갸웃 다시 뽑기</button>
       <div class="opts grid2 motions" id="optMotion" role="group" aria-labelledby="q10"></div>
       <div class="poses" id="poses" role="group" aria-label="움직일 그림"></div>
       <div class="setrow" role="group" aria-label="움직임 설정">
-        <label class="check"><input type="checkbox" id="optBadge" checked><span>AI 배지</span></label>
+        <label class="check" id="badgeRow" hidden><input type="checkbox" id="optBadge" checked><span>AI 배지</span></label>
         <label class="sel">속도 <select id="optSpeed"><option value="90">느리게</option><option value="70" selected>보통</option><option value="50">빠르게</option></select></label>
       </div>
       <div class="bottom">
@@ -189,15 +205,40 @@
       </div>
     </section>
 
-    <!-- 11. 완성 -->
-    <section class="screen" data-step="11" aria-labelledby="q11" hidden>
-      <h1 id="q11" class="q" tabindex="-1">완성했어요!</h1>
+    <!-- 12. 완성 -->
+    <section class="screen" data-step="12" aria-labelledby="q12" hidden>
+      <h1 id="q12" class="q" tabindex="-1">완성했어요!</h1>
       <div class="final">
         <div class="stage checker big" id="gifStage"></div>
         <div class="thumbs" id="thumbs"></div>
       </div>
       <div class="bottom">
         <div class="downloads" id="downloads"></div>
+        <button type="button" class="btn outline" id="openPartner">짝꿍도 만들기</button>
+        <button type="button" class="btn text restart">처음부터 다시 만들기</button>
+      </div>
+    </section>
+
+    <!-- 13. 짝꿍 고르기 (커플·친구 짝 버전) -->
+    <section class="screen" data-step="13" aria-labelledby="q13" hidden>
+      <h1 id="q13" class="q" tabindex="-1">짝꿍은 어떤 친구예요?</h1>
+      <div class="bottom">
+        <div class="opts" id="optPartnerKind" role="group" aria-labelledby="q13"></div>
+        <div class="colors partner-sub" id="partnerColors" role="group" aria-label="짝꿍 색" hidden></div>
+        <div class="opts grid2 partner-sub" id="partnerSpecies" role="group" aria-label="짝꿍 동물" hidden></div>
+        <button type="button" class="btn primary" id="btnPartner">짝꿍 4장 더 만들기</button>
+      </div>
+    </section>
+
+    <!-- 14. 짝꿍 완성: 둘이 나란히, 각각 저장 -->
+    <section class="screen" data-step="14" aria-labelledby="q14" hidden>
+      <h1 id="q14" class="q" tabindex="-1">짝꿍도 나왔어요!</h1>
+      <div class="pair" id="pairStage"></div>
+      <h2 class="group-t" id="dlMeT">내 캐릭터</h2>
+      <div class="downloads" id="dlMe" role="group" aria-labelledby="dlMeT"></div>
+      <h2 class="group-t more" id="dlPartnerT">짝꿍</h2>
+      <div class="downloads" id="dlPartner" role="group" aria-labelledby="dlPartnerT"></div>
+      <div class="bottom">
         <button type="button" class="btn text restart">처음부터 다시 만들기</button>
       </div>
     </section>

@@ -60,7 +60,57 @@ export const PHRASES = {
   ok: { friends: 'ㅇㅋㅇㅋ', couple: '알겠어!', family: '네 알겠어요', work: '넵 확인했습니다' },
 };
 
+// 그림 위에 얹는 짧은 글 추천 (표정 × 쓰는 곳, 2~5자). 카카오 «지금 인기» 상위작 상당수가 «간다!»·«울먹»·«좋았스!» 처럼
+// 짧은 글자를 얹는다(README «카카오 인기 분석»). 글자는 AI 가 아니라 브라우저가 Jua 글꼴로 그린다(motion.js drawCaption).
+export const CAPTIONS = {
+  joy: { friends: '개좋아!', couple: '좋아♥', family: '좋아요', work: '넵!' },
+  sad: { friends: '울먹', couple: '시무룩', family: '속상해요', work: '아쉽네요' },
+  surprise: { friends: '헐!', couple: '헉!?', family: '어머나!', work: '앗!' },
+  angry: { friends: '킹받네', couple: '흥!', family: '이건좀…', work: '음…' },
+  love: { friends: '사랑해', couple: '사랑해♥', family: '사랑해요', work: '최고예요' },
+  sleepy: { friends: '졸려…', couple: '잘자♥', family: '잘게요', work: '퇴근!' },
+  thanks: { friends: 'ㄱㅅㄱㅅ', couple: '고마워♥', family: '감사해요', work: '감사합니다' },
+  ok: { friends: 'ㅇㅋ!', couple: '알겠어♥', family: '네네!', work: '확인!' },
+};
+export const CAPTION_MAX = 8; // 직접 고칠 때 최대 글자 수 (360px GIF 에서 읽히는 크기를 지키려고)
+/** 표정 id · 쓰는 곳 id → 추천 글 (모르는 표정이면 빈 글) */
+export function recommendCaption(emotion, use) {
+  const row = CAPTIONS[emotion];
+  return row ? row[use] || row.friends : '';
+}
+
+/** 화면 읽기용 색 이름: «하늘색»·«갈색»처럼 이미 «색»으로 끝나면 덧붙이지 않는다 */
+export const colorLabel = (c) => (/색$/.test(c.ko) ? c.ko : `${c.ko}색`);
+
+// 짝꿍 색 추천: 같은 동물이면 처음에 골라 둘 다른 색 (커플 짝 버전에서 흔한 분홍↔하늘 같은 짝)
+const PARTNER_COLOR = { pink: 'blue', blue: 'pink', yellow: 'mint', mint: 'yellow', orange: 'purple', purple: 'orange', brown: 'white', white: 'brown' };
+export function suggestPartnerColor(color) {
+  return PARTNER_COLOR[color] || 'pink';
+}
+
 const find = (list, id) => list.find((x) => x.id === id) || null;
+
+/**
+ * 짝꿍 고르기 → 공급자 입력
+ * @param {object} a 내 설문 답 (species·speciesText·color)
+ * @param {{kind:'color'|'species', color?:string, species?:string}} p
+ * @returns {{hint:string, choices:{species:string|null, color:string|null}}}
+ *   hint: 실제 AI 에 보내는 영어 한 줄 (lib/prompts.js partnerPrompt) · choices: 데모가 그림에 그대로 반영
+ */
+export function partnerToPrompt(a = {}, p = {}) {
+  if (p.kind === 'species') {
+    const sp = find(SPECIES, p.species);
+    return {
+      hint: `A different species: ${sp ? sp.en : 'another cute animal'}. Keep the same main body color as the reference.`,
+      choices: { species: sp ? sp.id : null, color: null },
+    };
+  }
+  const col = find(COLORS, p.color);
+  return {
+    hint: `The same species as the reference, but with a different main body color: ${col ? `${col.en} (${col.hex})` : 'a different pastel color'}.`,
+    choices: { species: null, color: col ? col.id : null },
+  };
+}
 
 /**
  * 설문 답 → 공급자 입력

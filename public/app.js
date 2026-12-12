@@ -1,17 +1,17 @@
 // 나만의 이모티콘 — 설문형 단계 화면. 한 화면에 질문 하나, 고르면 다음으로.
 //   0 시작·동의 → 1 종류 → 2 색 → 3 그림체(견본 20장) → 4 성격 → 5 쓰는 곳 → 6 꾸미기 → 7 그림(선택)
-//   → 8 캐릭터 시안(고치기) → 9 표정 3개 고르기 → 10 움직임 고르기·GIF 미리보기 → 11 완성·내려받기
+//   → 8 캐릭터 시안(고치기) → 9 표정 3개 고르기 → 10 글자 넣기 → 11 움직임 고르기·GIF 미리보기 → 12 완성·내려받기
+//   → (선택) 13 짝꿍 고르기 → 14 짝꿍 완성(둘이 나란히, 각각 저장)
 // 서버(/api/generate)·공급자·GIF·그림판 기능은 그대로 쓰고 화면 흐름만 여기서 맡는다.
-import { makeGif, labeledPng, MOTIONS } from './motion.js';
+import { makeGif, labeledPng, renderStill, MOTIONS } from './motion.js';
 import { setupRefPad } from './refpad.js';
-import { SPECIES, COLORS, PERSONAS, USES, ACCESSORIES, surveyToPrompt, recommendEmotions } from './survey.js';
+import { SPECIES, COLORS, PERSONAS, USES, ACCESSORIES, CAPTION_MAX, surveyToPrompt, recommendEmotions, recommendCaption, colorLabel, suggestPartnerColor, partnerToPrompt } from './survey.js';
 
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
 const SAVE = new URLSearchParams(location.search).has('save'); // 로컬 검증용: node server.js --save 와 함께
 const REDUCED = matchMedia('(prefers-reduced-motion: reduce)').matches;
-const LAST = 11;
-const DEFAULT_STYLE = 's01_kawaii'; // 기본 귀여움
+const DEFAULT_STYLE = 's21_softline'; // 얇은 선 말랑이 (카카오 «지금 인기» 상위 40 에서 가장 많은 그림체)
 
 const S = {
   step: 0, busy: false, limited: false, mode: null, emoList: [],
@@ -22,7 +22,14 @@ const S = {
   poses: [], posesSig: null, selected: [], gif: null,
   styles: [],                // public/styles.json (id·label) — 견본 카드
   motion: 'kkadak', tilt: null, tiltFor: null, // 움직임 · «고개 갸웃» AI 원화(기준 그림마다 1장)
+  cap: { on: true, use: null, texts: [], for: null }, // 10단계 글자: 표정 그림마다 한 줄 (for: 어떤 표정 세트에 맞춘 글인지)
+  pk: { kind: null, color: null, species: null },      // 13단계 짝꿍 고르기
+  partner: null,                                        // { sig, base, poses, gif }
 };
+// 실제 AI 모드에서만 «AI 생성» 배지를 그림에 그린다 (데모 그림은 AI 가 그린 것이 아니다)
+const badgeOn = () => !!(S.mode && !S.mode.demo) && $('#optBadge').checked;
+// 표정 그림 i 에 얹을 글자 («글자 없이»면 빈 글)
+const captionFor = (i) => (S.cap.on ? (S.cap.texts[i] || '').trim() : '');
 
 // ---------- 공통 ----------
 function toast(msg, ms = 3500) {
@@ -38,7 +45,7 @@ async function api(body) {
 
 // ---------- 하루 한도 (서버 429) ----------
 // 안내는 회색 설명 글이 아니라 «만들기» 버튼 자리에 쓴다: 만드는 버튼들의 글이 바뀌고 눌러도 아무 일도 없다.
-const GEN_BUTTONS = ['#useDraw', '#useUpload', '#btnRevise', '#btnPoses', '#tiltAgain','#refChoose [data-ref="skip"] .t'];
+const GEN_BUTTONS = ['#useDraw', '#useUpload', '#btnRevise', '#btnPoses', '#tiltAgain', '#btnPartner', '#refChoose [data-ref="skip"] .t'];
 const LIMIT_TEXT = '오늘은 여기까지 만들 수 있어요';
 function hitLimit(e) {
   if (e.status !== 429) return false;
@@ -79,8 +86,8 @@ function loading(on, title = '만드는 중…') {
 const GROUPS = [
   { name: '캐릭터', steps: [1, 2, 3, 4, 5, 6, 7] },
   { name: '시안', steps: [8] },
-  { name: '표정', steps: [9, 10] },
-  { name: '완성', steps: [11] },
+  { name: '표정', steps: [9, 10, 11] },
+  { name: '완성', steps: [12, 13, 14] },
 ];
 function renderProgress() {
   const g = GROUPS.findIndex((x) => x.steps.includes(S.step));
@@ -109,6 +116,7 @@ function canShow(n) {
   if (n >= 7 && !a.accDone) return false;
   if (n >= 8 && !S.base) return false;
   if (n >= 10 && !S.poses.some((p) => p.dataUrl)) return false;
+  if (n >= 14 && !(S.partner && S.partner.poses.some((p) => p.dataUrl))) return false;
   return true;
 }
 function show(n, dir = 1) {
@@ -148,7 +156,8 @@ $('#back').addEventListener('click', () => {
 function restart() {
   if (S.busy) return;
   Object.assign(S.a, { species: null, speciesText: '', color: null, style: DEFAULT_STYLE, persona: null, use: null, accessories: [], accNone: false, accDone: false });
-  Object.assign(S, { refView: null, base: null, baseSig: null, poses: [], posesSig: null, selected: [], gif: null, emoFor: null, motion: 'kkadak', tilt: null, tiltFor: null });
+  Object.assign(S, { refView: null, base: null, baseSig: null, poses: [], posesSig: null, selected: [], gif: null, emoFor: null, motion: 'kkadak', tilt: null, tiltFor: null,
+    cap: { on: true, use: null, texts: [], for: null }, pk: { kind: null, color: null, species: null }, partner: null });
   refpad.clear();
   $('#speciesText').value = ''; $('#revision').value = '';
   go(1);
@@ -193,20 +202,23 @@ function speciesNext() {
 $('#speciesNext').addEventListener('click', speciesNext);
 $('#speciesText').addEventListener('keydown', (e) => { if (e.key === 'Enter') speciesNext(); });
 
-// 2. 색
-const colBox = $('#optColors');
-for (const c of COLORS) {
+// 2. 색 (짝꿍 색 고르기도 같은 원을 쓴다)
+function colorButton(c, onPick) {
   const b = document.createElement('button');
   b.type = 'button'; b.className = 'color'; b.dataset.id = c.id;
-  b.setAttribute('aria-label', `${c.ko}색`);
+  b.setAttribute('aria-label', colorLabel(c)); // «하늘색색»·«갈색색» 처럼 겹치지 않게
   b.innerHTML = `<span class="sw" style="background:${c.hex}"></span><span class="nm">${c.ko}</span>`;
-  b.addEventListener('click', () => {
+  b.addEventListener('click', () => onPick(b));
+  return b;
+}
+const colBox = $('#optColors');
+for (const c of COLORS) {
+  colBox.appendChild(colorButton(c, (b) => {
     S.a.color = c.id;
     $$('.color', colBox).forEach((x) => x.setAttribute('aria-pressed', x === b ? 'true' : 'false'));
     $('.custom-color').classList.remove('on');
     setTimeout(() => go(3), REDUCED ? 0 : 180);
-  });
-  colBox.appendChild(b);
+  }));
 }
 $('#colorInput').addEventListener('input', () => { $('#colorNext').hidden = false; $('.custom-color').classList.add('on'); });
 $('#colorInput').addEventListener('change', () => { $('#colorNext').hidden = false; $('.custom-color').classList.add('on'); });
@@ -216,16 +228,18 @@ $('#colorNext').addEventListener('click', () => {
   go(3);
 });
 
-// 3. 그림체: 견본 그림(lazy) + 한글 이름만. 고르면 바로 다음
+// 3. 그림체: 견본 그림(lazy) + 한글 이름만. 고르면 바로 다음.
+//   두 묶음: 위 «요즘 많이 쓰는 그림체»(styles.json popular, 파일 순서 = 화면 순서) · 아래 «더 다양한 그림체»
 const stBox = $('#optStyles');
 function buildStyles() {
-  stBox.innerHTML = '';
+  const pop = $('#optStylesPop'), more = $('#optStylesMore');
+  pop.innerHTML = ''; more.innerHTML = '';
   for (const st of S.styles) {
     const b = document.createElement('button');
     b.type = 'button'; b.className = 'opt scard'; b.dataset.id = st.id;
     b.innerHTML = `<img src="img/styles/${esc(st.id)}.webp" alt="" width="360" height="360" loading="lazy" decoding="async"><span class="t">${esc(st.label)}</span>`;
     b.addEventListener('click', () => { S.a.style = st.id; pickAndNext(stBox, b, 4); });
-    stBox.appendChild(b);
+    (st.popular ? pop : more).appendChild(b);
   }
   RENDER[3]?.();
 }
@@ -277,8 +291,11 @@ const RENDER = {
   },
   8: () => renderBase(),
   9: () => renderEmotions(),
-  10: () => renderMotion(),
-  11: () => renderFinal(),
+  10: () => renderCaptions(),
+  11: () => renderMotion(),
+  12: () => renderFinal(),
+  13: () => renderPartnerPick(),
+  14: () => renderPartnerDone(),
 };
 
 // 숫자 키로 고르기 (1~9). 글 칸에 쓰는 중에는 무시
@@ -400,15 +417,63 @@ $('#btnPoses').addEventListener('click', async () => {
   loading(true, '표정 3개를 만드는 중…');
   try {
     const j = await api({ action: 'pose', style: S.a.style, baseImage: S.base, emotions: S.emotions });
-    S.poses = j.images; S.posesSig = sig; S.gif = null;
+    S.poses = j.images; S.posesSig = sig; S.gif = null; S.partner = null;
     S.selected = j.images.map((p, i) => (p.dataUrl ? i : -1)).filter((i) => i >= 0).slice(0, 2);
     loading(false);
     if (!S.poses.some((p) => p.dataUrl)) return toast('표정을 만들지 못했어요. 잠시 후 다시 눌러 주세요.');
-    go(10);
+    go(10); // 글자 넣기
   } catch (e) { loading(false); if (!hitLimit(e)) toast(e.message); }
 });
 
-// ---------- 10. 움직임 고르기 · GIF 미리보기 ----------
+// ---------- 10. 글자 넣기 ----------
+// 쓰는 곳(친구 단톡·연인·가족·회사)과 표정에 맞는 짧은 글(survey.js CAPTIONS)을 미리 넣어 보여 주고, 글 칸에서 고치거나 «지우기».
+// 쓰는 곳을 바꾸면 세 글을 그 쓰는 곳 추천으로 다시 채운다. «글자 없이»는 글을 지우지 않고 끄기만 한다(돌아와서 다시 켤 수 있게).
+function fillCaptions(use) {
+  S.cap.use = use;
+  S.cap.texts = S.poses.map((p) => recommendCaption(p.id, use));
+}
+function renderCaptions() {
+  if (S.cap.for !== S.posesSig) { fillCaptions(S.cap.use || S.a.use || 'friends'); S.cap.for = S.posesSig; }
+  const ub = $('#capUse'); ub.innerHTML = '';
+  for (const u of USES) {
+    const b = document.createElement('button');
+    b.type = 'button'; b.className = 'chip'; b.dataset.id = u.id; b.textContent = u.id === 'work' ? '회사' : u.ko;
+    b.setAttribute('aria-pressed', String(S.cap.use === u.id));
+    b.addEventListener('click', () => { fillCaptions(u.id); renderCaptions(); $(`#capUse [data-id="${u.id}"]`)?.focus(); });
+    ub.appendChild(b);
+  }
+  const box = $('#caps'); box.innerHTML = '';
+  S.poses.forEach((p, i) => {
+    if (!p.dataUrl) return;
+    const row = document.createElement('div');
+    row.className = 'caprow'; row.dataset.i = String(i);
+    row.innerHTML = `<span class="stage checker"><img alt="${esc(p.label)} 그림에 글자를 넣은 모습"></span>`
+      + `<input maxlength="${CAPTION_MAX}" autocomplete="off" aria-label="${esc(p.label)} 그림에 넣을 글자" placeholder="글자 없음">`
+      + `<button type="button" class="btn small">지우기</button>`;
+    const inp = $('input', row);
+    inp.value = S.cap.texts[i] || '';
+    inp.addEventListener('input', () => { S.cap.texts[i] = inp.value; capPreview(i); });
+    inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') inp.blur(); });
+    const clr = $('button', row);
+    clr.setAttribute('aria-label', `${p.label} 글자 지우기`);
+    clr.addEventListener('click', () => { S.cap.texts[i] = ''; inp.value = ''; capPreview(i); inp.focus(); });
+    box.appendChild(row);
+    capPreview(i);
+  });
+}
+// 글자를 얹은 모습 미리보기 (저장할 PNG 와 같은 그리기 함수)
+async function capPreview(i) {
+  const run = (capPreview.runs ||= {})[i] = (capPreview.runs[i] || 0) + 1;
+  const p = S.poses[i];
+  const { canvas } = await renderStill(p.dataUrl, { caption: (S.cap.texts[i] || '').trim() });
+  if (capPreview.runs[i] !== run) return;
+  const img = $(`#caps .caprow[data-i="${i}"] img`);
+  if (img) img.src = canvas.toDataURL('image/png');
+}
+$('#capYes').addEventListener('click', () => { S.cap.on = true; S.gif = null; go(11); });
+$('#capNo').addEventListener('click', () => { S.cap.on = false; S.gif = null; go(11); });
+
+// ---------- 11. 움직임 고르기 · GIF 미리보기 ----------
 // 움직임 카드를 고르면 바로 미리보기 GIF 가 바뀐다. 한 장 움직임(까딱까딱·통통·흔들흔들·두근두근·부들부들)은 표정 1장,
 // «두 장 번갈아»는 2장, «고개 갸웃»은 기준 캐릭터(정면) + AI 가 그린 갸웃 1장(실제 AI 모드에서만 보인다).
 const motionOf = (id) => MOTIONS.find((m) => m.id === id) || MOTIONS[0];
@@ -469,14 +534,15 @@ async function updatePreview() {
   }
   btn.textContent = '이걸로 완성하기'; btn.setAttribute('aria-disabled', 'false');
   try {
-    const g = await makeGif(srcs, { motion: m.id, frameMs: Number($('#optSpeed').value), badge: $('#optBadge').checked });
+    const caps = m.id === 'tilt' ? [] : S.selected.map(captionFor);
+    const g = await makeGif(srcs, { motion: m.id, frameMs: Number($('#optSpeed').value), badge: badgeOn(), captions: caps });
     if (run !== updatePreview.run) return;
     S.gif = g;
     if (previewUrl) URL.revokeObjectURL(previewUrl);
     previewUrl = URL.createObjectURL(g.blob);
     const img = new Image(); img.src = previewUrl; img.alt = `${m.label} 미리보기`;
     st.replaceChildren(img);
-    st.dataset.motion = m.id; st.dataset.ready = '1';
+    st.dataset.motion = m.id; st.dataset.ready = '1'; st.dataset.capPx = String(g.captionPx || 0);
     if (SAVE) await saveForCheck(`motion_${m.id}.gif`, g.blob);
   } catch (e) { if (run === updatePreview.run) toast(e.message); }
 }
@@ -532,39 +598,146 @@ $('#btnGif').addEventListener('click', async () => {
   await S.gifPromise;
   if (!S.gif) return toast(motionOf(S.motion).images === 2 ? '움직일 그림 2장을 눌러 골라 주세요.' : '움직일 그림을 눌러 골라 주세요.');
   await saveForCheck('emoticon.gif', S.gif.blob);
-  go(11);
+  go(12);
 });
-$('#skipGif').addEventListener('click', () => { updatePreview.run = (updatePreview.run || 0) + 1; S.gif = null; go(11); });
+$('#skipGif').addEventListener('click', () => { updatePreview.run = (updatePreview.run || 0) + 1; S.gif = null; go(12); });
 
-// ---------- 11. 완성 ----------
+// ---------- 12. 완성 ----------
 const urls = [];
+const url = (b) => { const u = URL.createObjectURL(b); urls.push(u); return u; };
+function dlLink(box, href, name, text, primary) {
+  const a = document.createElement('a');
+  a.href = href; a.download = name; a.className = `btn ${primary ? 'primary' : 'outline'} dl`;
+  a.innerHTML = `<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M12 4v11m0 0l-4.5-4.5M12 15l4.5-4.5M5 19.5h14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg><span>${esc(text)}</span>`;
+  box.appendChild(a);
+  return a;
+}
+// 한 캐릭터의 내려받기 (GIF + 글자 얹은 PNG 3장). prefix: 파일 이름 앞 («짝꿍_»), save: 검사용 저장 이름 앞
+async function fillDownloads(box, { gif, poses, prefix = '', save = '', who = '' }, isLive) {
+  const ok = poses.map((p, i) => ({ p, i })).filter((x) => x.p.dataUrl);
+  const out = [];
+  if (gif) dlLink(box, url(gif.blob), `나만의_이모티콘_${prefix}움직이는_AI생성.gif`, `${who}움직이는 이모티콘 저장`, true);
+  for (const [n, { p, i }] of ok.entries()) {
+    const blob = await labeledPng(p.dataUrl, badgeOn(), captionFor(i));
+    if (!isLive()) return out;
+    const u = url(blob);
+    dlLink(box, u, `나만의_이모티콘_${prefix}${n + 1}_${p.label}_AI생성.png`, `${who}${p.label} PNG 저장`, !gif && n === 0);
+    out.push({ u, label: p.label });
+    saveForCheck(`${save}pose_${n + 1}_${p.id}.png`, blob);
+  }
+  return out;
+}
 async function renderFinal() {
   urls.splice(0).forEach((u) => URL.revokeObjectURL(u));
-  const url = (b) => { const u = URL.createObjectURL(b); urls.push(u); return u; };
   const stage = $('#gifStage'); stage.innerHTML = '';
   const ok = S.poses.filter((p) => p.dataUrl);
   const main = new Image();
   main.src = S.gif ? url(S.gif.blob) : ok[0].dataUrl;
   main.alt = S.gif ? '움직이는 이모티콘 미리보기' : `${ok[0].label} 이모티콘`;
   stage.appendChild(main);
-  $('#thumbs').innerHTML = ok.map((p) => `<span class="stage checker"><img src="${p.dataUrl}" alt="${esc(p.label)}"></span>`).join('');
-
+  $('#thumbs').innerHTML = '';
   const box = $('#downloads'); box.innerHTML = '';
-  const badge = $('#optBadge').checked;
   const run = (renderFinal.run = (renderFinal.run || 0) + 1); // 연달아 불리면 마지막 것만
-  const dl = (href, name, text, primary) => {
-    const a = document.createElement('a');
-    a.href = href; a.download = name; a.className = `btn ${primary ? 'primary' : 'outline'} dl`;
-    a.innerHTML = `<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M12 4v11m0 0l-4.5-4.5M12 15l4.5-4.5M5 19.5h14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg><span>${esc(text)}</span>`;
-    box.appendChild(a);
-  };
-  if (S.gif) dl(url(S.gif.blob), '나만의_이모티콘_움직이는_AI생성.gif', '움직이는 이모티콘 저장', true);
-  for (const [n, p] of ok.entries()) {
-    const blob = await labeledPng(p.dataUrl, badge);
-    if (run !== renderFinal.run) return;
-    dl(url(blob), `나만의_이모티콘_${n + 1}_${p.label}_AI생성.png`, `${p.label} PNG 저장`, !S.gif && n === 0);
-    saveForCheck(`pose_${n + 1}_${p.id}.png`, blob);
+  const pngs = await fillDownloads(box, { gif: S.gif, poses: S.poses }, () => run === renderFinal.run);
+  if (run !== renderFinal.run) return;
+  // 작은 그림 3장도 저장될 그대로(글자 포함)
+  $('#thumbs').innerHTML = pngs.map((x) => `<span class="stage checker"><img src="${x.u}" alt="${esc(x.label)}"></span>`).join('');
+  if (!S.gif) main.src = pngs[0].u;
+}
+$('#openPartner').addEventListener('click', () => go(13));
+
+// ---------- 13. 짝꿍 고르기 ----------
+// 카카오 «지금 인기» 200위 중 커플(남친·여친 짝 버전) 19개 — 짝 버전 수요가 커서 완성 뒤에 한 번 더 고를 수 있게 했다.
+// «같은 동물, 다른 색» (색 8개 중 내 색 빼고) 또는 «다른 동물» (6종 중 내 동물 빼고). 같은 그림체로 짝꿍 기준 1장 + 같은 표정 3장.
+const PK_KINDS = [{ id: 'color', t: '같은 동물, 다른 색' }, { id: 'species', t: '다른 동물' }];
+function renderPartnerPick() {
+  const P = S.pk;
+  const kb = $('#optPartnerKind'); kb.innerHTML = '';
+  for (const k of PK_KINDS) {
+    kb.appendChild(optButton({ id: k.id, t: k.t, pressed: P.kind === k.id, onPick: () => {
+      P.kind = k.id;
+      if (k.id === 'color' && !P.color) P.color = suggestPartnerColor(S.a.color);
+      if (k.id === 'species' && !P.species) P.species = SPECIES.find((x) => x.id !== S.a.species).id;
+      renderPartnerPick(); $(`#optPartnerKind [data-id="${k.id}"]`)?.focus();
+    } }));
   }
+  const cb = $('#partnerColors'); cb.innerHTML = ''; cb.hidden = P.kind !== 'color';
+  for (const c of COLORS.filter((x) => x.id !== S.a.color)) {
+    const b = colorButton(c, () => { P.color = c.id; renderPartnerPick(); $(`#partnerColors [data-id="${c.id}"]`)?.focus(); });
+    b.setAttribute('aria-pressed', String(P.color === c.id));
+    cb.appendChild(b);
+  }
+  const sb = $('#partnerSpecies'); sb.innerHTML = ''; sb.hidden = P.kind !== 'species';
+  for (const sp of SPECIES.filter((x) => x.id !== S.a.species)) {
+    sb.appendChild(optButton({ id: sp.id, t: sp.ko, pressed: P.species === sp.id, onPick: () => { P.species = sp.id; renderPartnerPick(); $(`#partnerSpecies [data-id="${sp.id}"]`)?.focus(); } }));
+  }
+  const btn = $('#btnPartner');
+  btn.textContent = P.kind ? '짝꿍 4장 더 만들기' : '어떤 짝꿍인지 골라 주세요';
+  btn.setAttribute('aria-disabled', String(!P.kind));
+  renderLimit();
+}
+async function makePartner() {
+  if (blocked()) return;
+  const P = S.pk;
+  if (!P.kind) return toast('어떤 짝꿍인지 먼저 골라 주세요.');
+  const { hint, choices } = partnerToPrompt(S.a, P);
+  const ids = S.poses.map((p) => p.id); // 내 표정과 같은 3개
+  const sig = hash(S.base) + S.a.style + JSON.stringify(choices) + ids.join(',');
+  if (S.partner && S.partner.sig === sig && S.partner.poses.some((p) => p.dataUrl)) return go(14);
+  loading(true, '짝꿍을 그리는 중…');
+  try {
+    // 짝꿍 기준이 이미 있으면(표정만 실패했던 경우) 다시 그리지 않는다 — 실제 모드 비용 보호
+    if (!(S.partner && S.partner.sig === sig && S.partner.base)) {
+      const j = await api({ action: 'partner', style: S.a.style, baseImage: S.base, partnerHint: hint, choices });
+      S.partner = { sig, base: j.images[0].dataUrl, poses: [], gif: null };
+      if (SAVE) await saveForCheck('partner_base.png', S.partner.base);
+    }
+    $('#loadTitle').textContent = '짝꿍 표정 3개를 만드는 중…';
+    const k = await api({ action: 'pose', style: S.a.style, baseImage: S.partner.base, emotions: ids });
+    S.partner.poses = k.images; S.partner.gif = null;
+    loading(false);
+    if (!S.partner.poses.some((p) => p.dataUrl)) return toast('짝꿍 표정을 만들지 못했어요. 잠시 후 다시 눌러 주세요.');
+    go(14);
+  } catch (e) { loading(false); if (!hitLimit(e)) toast(e.message); }
+}
+$('#btnPartner').addEventListener('click', makePartner);
+
+// ---------- 14. 짝꿍 완성: 둘이 나란히, 각각 저장 ----------
+// 짝꿍 움직이는 이모티콘은 내가 고른 움직임·그림 번호·글자를 그대로 쓴다(«고개 갸웃»은 AI 원화가 하나 더 들어서 짝꿍은 «까딱까딱»).
+async function renderPartnerDone() {
+  urls.splice(0).forEach((u) => URL.revokeObjectURL(u));
+  const run = (renderPartnerDone.run = (renderPartnerDone.run || 0) + 1);
+  const live = () => run === renderPartnerDone.run;
+  const pp = S.partner;
+  if (!S.gif) pp.gif = null;
+  if (S.gif && pp.gifFor !== S.gif) { // 내 움직임·글자가 바뀌었으면 짝꿍 GIF 도 다시
+    pp.gif = null; pp.gifFor = S.gif;
+    const mid = S.motion === 'tilt' ? 'kkadak' : S.motion;
+    const need = mid === 'swap' ? 2 : 1;
+    let sel = (S.motion === 'tilt' ? [] : S.selected).filter((i) => pp.poses[i] && pp.poses[i].dataUrl);
+    for (const [i, p] of pp.poses.entries()) if (sel.length < need && p.dataUrl && !sel.includes(i)) sel.push(i);
+    sel = sel.slice(0, need);
+    if (sel.length === need) {
+      pp.gif = await makeGif(sel.map((i) => pp.poses[i].dataUrl), { motion: mid, frameMs: Number($('#optSpeed').value), badge: badgeOn(), captions: sel.map(captionFor) });
+      if (!live()) return;
+      saveForCheck('partner_emoticon.gif', pp.gif.blob);
+    }
+  }
+  const stage = $('#pairStage'); stage.innerHTML = '';
+  const mine = S.poses.find((p) => p.dataUrl), theirs = pp.poses.find((p) => p.dataUrl);
+  const cell = (gif, pose, alt) => {
+    const s = document.createElement('span'); s.className = 'stage checker';
+    const img = new Image(); img.alt = alt; img.src = gif ? url(gif.blob) : pose.dataUrl;
+    s.appendChild(img); stage.appendChild(s); return img;
+  };
+  const meImg = cell(S.gif, mine, '내 캐릭터'), pImg = cell(pp.gif, theirs, '짝꿍 캐릭터');
+  const me = $('#dlMe'), pa = $('#dlPartner'); me.innerHTML = ''; pa.innerHTML = '';
+  const a = await fillDownloads(me, { gif: S.gif, poses: S.poses }, live);
+  if (!live()) return;
+  const b = await fillDownloads(pa, { gif: pp.gif, poses: pp.poses, prefix: '짝꿍_', save: 'partner_', who: '짝꿍 ' }, live);
+  if (!live()) return;
+  if (!S.gif && a[0]) meImg.src = a[0].u;
+  if (!pp.gif && b[0]) pImg.src = b[0].u;
 }
 
 // ---------- 시작 ----------
@@ -572,13 +745,14 @@ async function init() {
   history.replaceState({ step: 0 }, '');
   show(0);
   // 그림체 목록: 서버 프롬프트와 같은 파일(public/styles.json)에서 id·이름만 쓴다
-  fetch('styles.json').then((r) => r.json()).then((list) => { S.styles = list.map(({ id, label }) => ({ id, label })); buildStyles(); })
+  fetch('styles.json').then((r) => r.json()).then((list) => { S.styles = list.map(({ id, label, popular }) => ({ id, label, popular: !!popular })); buildStyles(); })
     .catch(() => toast('그림체 목록을 불러오지 못했어요. 새로 고쳐 주세요.'));
   try {
     const j = await (await fetch('/api/generate')).json();
     S.mode = j.mode; S.emoList = j.emotions;
     // 서비스 이름 옆 색 글자 한 단어: 데모일 때만 «데모», 실제 AI 일 때는 아무것도 붙이지 않는다
     $('#mode').textContent = j.mode.demo ? '데모' : '';
+    $('#badgeRow').hidden = !!j.mode.demo; // «AI 배지» 켜고 끄기는 실제 AI 모드에서만
   } catch (e) {
     toast('서버에 연결하지 못했어요. 잠시 후 새로 고쳐 주세요.');
   }

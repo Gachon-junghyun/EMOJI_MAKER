@@ -4,7 +4,7 @@
 //   실행: node tools/limit-check.js [--app=3001] [--port=9230] [--shot=docs/screens/limit-desktop-10.png]
 //   흐름: 0→6 답(3 그림체 포함) → «건너뛰기»를 한 틱에 두 번 click (base 요청 1번이어야) → 8 «마음에 들어요»
 //         → 9 «표정 3개 만들기»를 진짜 마우스 더블클릭 (pose 요청 1번이어야, 이때 4장 = 한도)
-//         → 10 «다시 뽑기» → 429 → 버튼 글이 «오늘은 여기까지 만들 수 있어요», 알림(toast)은 안 뜸
+//         → 10 «글자 없이» → 11 «다시 뽑기» → 429 → 버튼 글이 «오늘은 여기까지 만들 수 있어요», 알림(toast)은 안 뜸
 'use strict';
 const fs = require('fs');
 const path = require('path');
@@ -51,6 +51,9 @@ async function main() {
     for (const [type, n] of [['mousePressed', 1], ['mouseReleased', 1], ['mousePressed', 2], ['mouseReleased', 2]]) {
       await send('Input.dispatchMouseEvent', { type, x: r.x, y: r.y, button: 'left', clickCount: n });
     }
+    // 표정 3장 뒤 10단계 «글자를 넣을까요?» → «글자 없이»
+    await until(`!document.querySelector('#capNo').closest('.screen').hidden && !document.querySelector('#app').classList.contains('is-busy')`);
+    await click('#capNo');
     await until(`!document.querySelector('#poses').closest('.screen').hidden && document.querySelectorAll('#poses .pose').length===3 && !document.querySelector('#app').classList.contains('is-busy')`);
     check((await ev('window.__posts.filter(a=>a==="pose").length')) === 1, `«표정 3개 만들기» 마우스 더블클릭 → pose 요청 ${await ev('window.__posts.filter(a=>a==="pose").length')}번`);
     // 3) 한도(4장) 다 쓴 뒤 «다시 뽑기» → 429
@@ -67,7 +70,9 @@ async function main() {
     const shot = await send('Page.captureScreenshot', { format: 'png' });
     fs.mkdirSync(path.dirname(SHOT), { recursive: true });
     fs.writeFileSync(SHOT, Buffer.from(shot.result.data, 'base64'));
-    // 뒤로 가서 9단계 버튼도 같은 글인지
+    // 뒤로 두 번(11 움직임 → 10 글자 → 9 표정) 가서 9단계 버튼도 같은 글인지
+    await ev('history.back(), true');
+    await until(`!document.querySelector('#capNo').closest('.screen').hidden`);
     await ev('history.back(), true');
     await until(`!document.querySelector('#btnPoses').closest('.screen').hidden`);
     check((await ev(`document.querySelector('#btnPoses').textContent`)) === '오늘은 여기까지 만들 수 있어요', `뒤로 간 9단계 버튼 글: ${await ev(`document.querySelector('#btnPoses').textContent`)}`);

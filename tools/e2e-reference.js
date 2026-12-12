@@ -1,10 +1,12 @@
-// 설문형 단계 화면 0→11 을 끝까지 실제로 눌러 보는 시험 (로컬 검증 전용, 외부 의존성 없음).
+// 설문형 단계 화면 0→12(+짝꿍 13·14) 를 끝까지 실제로 눌러 보는 시험 (로컬 검증 전용, 외부 의존성 없음).
 //   준비: node server.js --save  (다른 창)  +  디버그 포트로 띄운 Chrome (기본 9230)
 //   실행: node tools/e2e-reference.js [draw|upload|skip|all] [--phone] [--port=9230] [--shots]
-//     draw   : 1~6 답(3 그림체: 견본 20장 끝까지 스크롤) → 7 «직접 그리기»(마우스/터치로 그림판) → 8 → 9
-//              → 10 움직임 다섯 가지를 차례로 골라 미리보기 GIF 확인 + «두 장 번갈아»(카드 하나 다시 뽑기, 그림 바꾸기) → 11
-//     upload : 7 «그림 올리기»(브라우저에서 만든 JPG)
-//     skip   : 1 «직접 쓰기» + 2 «직접 고르기» 색 + 7 «건너뛰기» + 8 «한 줄로 고치기» + 뒤로 가기 두 번
+//     draw   : 1~6 답(3 그림체: 두 묶음·견본 23장 끝까지 스크롤) → 7 «직접 그리기»(마우스/터치로 그림판) → 8 → 9
+//              → 10 추천 글자 그대로 «이 글자로 넣기» → 11 움직임 다섯 가지 + «두 장 번갈아»(카드 하나 다시 뽑기, 그림 바꾸기)
+//              → 12 → 13 짝꿍 «같은 동물, 다른 색»(추천 색) → 14 둘이 나란히, 내려받기 8개
+//     upload : 7 «그림 올리기»(브라우저에서 만든 JPG) · 10 쓰는 곳을 «연인»으로 바꾸고 글 하나 고치고 하나 지우기 · 13 «다른 동물» 곰
+//     skip   : 1 «직접 쓰기» + 2 «직접 고르기» 색 + 7 «건너뛰기» + 8 «한 줄로 고치기» + 뒤로 가기 두 번 · 10 «글자 없이» · 짝꿍 안 만듦
+//   글자 확인: GIF 첫 프레임·저장 PNG 의 위쪽 띠에서 글자색(#1d2045) 줄 높이를 잰다 (360 GIF 최소 글자 높이 28px 이상).
 //   --shots : 단계마다 화면 캡처를 docs/screens/<경우>-<phone|desktop>-<단계>.png 로 저장
 // 단계마다 화면 검사: 가로 넘침, 화면 밖으로 잘린 요소, 글자 넘침, 44px 보다 작은 버튼, 남은 상자,
 //   비고형 글(보이는 글에 #rrggbb 색 코드·×숫자 배율·KB·ms), 14px 미만 글자(번호 배지 제외), 웹폰트(Jua·Pretendard) 미적용 → 있으면 실패.
@@ -12,7 +14,8 @@
 'use strict';
 const fs = require('fs');
 const path = require('path');
-const { decodePNG } = require('../lib/png');
+const { decodePNG, readText } = require('../lib/png');
+const { demo } = require('../lib/providers');
 const { analyzeReference } = require('../lib/demo-draw');
 
 const args = process.argv.slice(2);
@@ -29,10 +32,19 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 // 경우별 설문 답
 const CASES = {
-  draw: { species: 'bunny', color: 'pink', style: 's06_anime', persona: 'cute', use: 'friends', acc: ['ribbon', 'glasses'], ref: 'draw', motion: 'swap' },
-  upload: { species: 'puppy', color: 'mint', style: 's20_line', persona: 'quirky', use: 'family', acc: [], ref: 'upload', motion: 'bounce' },
-  skip: { speciesText: '펭귄', colorHex: '#5aa7c9', style: 's01_kawaii', persona: 'chic', use: 'work', acc: ['hat', 'leaf'], ref: 'skip', revise: '눈을 더 크게', motion: 'kkadak' },
+  draw: { species: 'bunny', color: 'pink', style: 's21_softline', persona: 'cute', use: 'friends', acc: ['ribbon', 'glasses'], ref: 'draw', motion: 'swap',
+    caption: { mode: 'keep' }, partner: { kind: 'color' } },
+  upload: { species: 'puppy', color: 'mint', style: 's23_photoface', persona: 'quirky', use: 'family', acc: [], ref: 'upload', motion: 'bounce',
+    caption: { mode: 'edit', use: 'couple', set: [0, '좋아좋아'], clear: 1 }, partner: { kind: 'species', species: 'bear' } },
+  skip: { speciesText: '펭귄', colorHex: '#5aa7c9', style: 's20_line', persona: 'chic', use: 'work', acc: ['hat', 'leaf'], ref: 'skip', revise: '눈을 더 크게', motion: 'kkadak',
+    caption: { mode: 'none' } },
 };
+const POPULAR = 's21_softline,s22_pastel,s15_derp,s23_photoface,s08_cartoon,s01_kawaii';
+// 글자색(#1d2045) 픽셀이 3개 이상인 줄의 위아래 범위 (위쪽 띠 안에서) = 그려진 글자 높이
+const INK_ROWS = `(rgba, w, h, band) => { let y0 = -1, y1 = -1; for (let y = 0; y < band; y++) { let n = 0;
+  for (let x = 0; x < w; x++) { const i = (y * w + x) * 4; if (rgba[i + 3] > 200 && Math.abs(rgba[i] - 29) < 40 && Math.abs(rgba[i + 1] - 32) < 40 && Math.abs(rgba[i + 2] - 69) < 50) n++; }
+  if (n >= 3) { if (y0 < 0) y0 = y; y1 = y; } } return y0 < 0 ? 0 : y1 - y0 + 1; }`;
+const inkRows = eval(INK_ROWS);
 
 async function cdp() {
   const r = await fetch(`http://127.0.0.1:${PORT}/json/new?about:blank`, { method: 'PUT' });
@@ -169,7 +181,7 @@ async function run(kind) {
     if (SHOTS) {
       const m = await send('Page.getLayoutMetrics');
       const c = m.cssContentSize || m.contentSize;
-      const h = Math.max(H, Math.min(Math.ceil(c.height), 3000));
+      const h = Math.max(H, Math.min(Math.ceil(c.height), 4400));
       const r = await send('Page.captureScreenshot', { format: 'png', captureBeyondViewport: h > H, clip: { x: 0, y: 0, width: W, height: h, scale: 1 } });
       fs.mkdirSync(SHOT_DIR, { recursive: true });
       const f = path.join(SHOT_DIR, `${kind}-${DEV}-${label}.png`);
@@ -214,16 +226,18 @@ async function run(kind) {
       await tap('#colorNext');
     } else await tap(`#optColors [data-id="${C.color}"]`);
 
-    // 3. 그림체: 견본 20장, 기본값 «기본 귀여움»이 눌려 있음, 끝까지 스크롤하면 lazy 그림이 모두 불러와짐
+    // 3. 그림체: 두 묶음(요즘 많이 쓰는 6 · 더 다양한 17) = 견본 23장, 기본값 «얇은 선 말랑이», 끝까지 스크롤하면 lazy 그림이 모두 불러와짐
     await waitStep(3);
-    await until(`document.querySelectorAll('#optStyles .scard').length===20`, '그림체 카드 20장');
+    await until(`document.querySelectorAll('#optStyles .scard').length===23`, '그림체 카드 23장');
+    const groups = await ev(`[...document.querySelectorAll('#optStyles .group-t')].map(h=>h.textContent).join('|') + ' / ' + [...document.querySelectorAll('#optStylesPop .scard')].map(b=>b.dataset.id).join(',') + ' / ' + document.querySelectorAll('#optStylesMore .scard').length`);
+    if (groups !== `요즘 많이 쓰는 그림체|더 다양한 그림체 / ${POPULAR} / 17`) issues.push(`[03] 두 묶음이 다름: ${groups}`);
     const pre = await ev(`[...document.querySelectorAll('#optStyles .scard[aria-pressed=true]')].map(b=>b.dataset.id).join(',')`);
-    if (pre !== 's01_kawaii') issues.push(`[03] 기본 그림체가 «기본 귀여움»이 아님: ${pre}`);
+    if (pre !== 's21_softline') issues.push(`[03] 기본 그림체가 «얇은 선 말랑이»가 아님: ${pre}`);
     const lazy = await ev(`[...document.querySelectorAll('#optStyles img')].every(i=>i.loading==='lazy')`);
     if (!lazy) issues.push('[03] 견본 그림이 lazy 로딩이 아님');
-    for (let y = 0; y < 8; y++) { await ev(`window.scrollBy(0, ${H * 0.8}); true`); await sleep(120); }
-    await until(`[...document.querySelectorAll('#optStyles img')].every(i=>i.complete&&i.naturalWidth>0)`, '견본 그림 20장 불러오기', 15000);
-    const lastVisible = await ev(`(()=>{const b=document.querySelector('#optStyles .scard:last-child').getBoundingClientRect();return b.bottom<=innerHeight+1&&b.top>=0})()`);
+    for (let y = 0; y < 12; y++) { await ev(`window.scrollBy(0, ${H * 0.8}); true`); await sleep(120); }
+    await until(`[...document.querySelectorAll('#optStyles img')].every(i=>i.complete&&i.naturalWidth>0)`, '견본 그림 23장 불러오기', 15000);
+    const lastVisible = await ev(`(()=>{const b=[...document.querySelectorAll('#optStyles .scard')].pop().getBoundingClientRect();return b.bottom<=innerHeight+1&&b.top>=0})()`);
     if (!lastVisible) issues.push('[03] 끝까지 스크롤해도 마지막 카드가 다 안 보임');
     if (SHOTS) { // 폰: 스크롤 끝 화면도 그대로 한 장 (뷰포트 캡처)
       const r = await send('Page.captureScreenshot', { format: 'png' });
@@ -330,29 +344,60 @@ async function run(kind) {
     await check('09-emotions');
     await tap('#btnPoses');
 
-    // 10. 움직임 고르기: 기본 «까딱까딱» 미리보기가 바로 나와야 한다. 데모에서는 «고개 갸웃» 카드가 없어야 한다.
+    // 10. 글자 넣기: 쓰는 곳 추천 글이 미리 들어 있고, 글자 얹은 미리보기가 그려져 있어야 한다
     await waitStep(10);
+    await until(`[...document.querySelectorAll('#caps .caprow img')].length===3 && [...document.querySelectorAll('#caps .caprow img')].every(i=>i.src.startsWith('data:image/png'))`, '글자 미리보기 3장');
+    const capUse = await ev(`[...document.querySelectorAll('#capUse .chip[aria-pressed=true]')].map(b=>b.dataset.id).join(',')`);
+    if (capUse !== C.use) issues.push(`[10] 쓰는 곳이 설문 답(${C.use})으로 골라져 있지 않음: ${capUse}`);
+    const capRec = await ev(`[...document.querySelectorAll('#caps input')].map(i=>i.value).join(',')`);
+    await check('10-caption');
+    const cap = C.caption;
+    if (cap.mode === 'edit') {
+      await tap(`#capUse [data-id="${cap.use}"]`);
+      const after = await ev(`[...document.querySelectorAll('#caps input')].map(i=>i.value).join(',')`);
+      if (after === capRec) issues.push(`[10] 쓰는 곳을 바꿨는데 추천 글이 그대로: ${after}`);
+      await type(`#caps .caprow:nth-child(${cap.set[0] + 1}) input`, cap.set[1]);
+      await tap(`#caps .caprow:nth-child(${cap.clear + 1}) .btn.small`);
+      await sleep(400);
+      await check('10b-caption-edit');
+    }
+    const capFinal = await ev(`[...document.querySelectorAll('#caps input')].map(i=>i.value).join(',')`);
+    await tap(cap.mode === 'none' ? '#capNo' : '#capYes');
+
+    // 11. 움직임 고르기: 기본 «까딱까딱» 미리보기가 바로 나와야 한다. 데모에서는 «고개 갸웃» 카드가 없어야 한다.
+    await waitStep(11);
     await until(`document.querySelectorAll('#poses .pick img').length===3`, '표정 3장');
     const ready = (id) => `document.querySelector('#gifPreview').dataset.ready==='1' && document.querySelector('#gifPreview').dataset.motion==='${id}' && !!document.querySelector('#gifPreview img')`;
     await until(ready('kkadak'), '미리보기 까딱까딱', 20000);
     const cards = await ev(`[...document.querySelectorAll('#optMotion .opt')].map(b=>b.dataset.id).join(',')`);
-    if (cards !== 'kkadak,bounce,sway,heart,shiver,swap') issues.push(`[10] 데모 움직임 카드가 다름: ${cards}`);
-    await check('10-motion');
+    if (cards !== 'kkadak,bounce,sway,heart,shiver,swap') issues.push(`[11] 데모 움직임 카드가 다름: ${cards}`);
+    if (!(await ev(`document.querySelector('#badgeRow').hidden`))) issues.push('[11] 데모인데 «AI 배지» 켜기가 보임');
+    // GIF 첫 프레임을 캔버스에 그려 위쪽 띠의 글자 높이를 잰다 (글자 없음이면 0 이어야)
+    const gifInk = (sel) => ev(`(async () => { const img = new Image(); img.src = document.querySelector(${JSON.stringify(sel)}).src; await img.decode();
+      const c = document.createElement('canvas'); c.width = 360; c.height = 360; const x = c.getContext('2d'); x.drawImage(img, 0, 0);
+      const d = x.getImageData(0, 0, 360, 360).data; const badge = (() => { let n = 0; for (let y = 320; y < 360; y++) for (let k = 280; k < 360; k++) { const i = (y * 360 + k) * 4; if (d[i+3] > 200 && d[i] > 230 && d[i+1] > 230 && d[i+2] > 230) n++; } return n; })();
+      return { ink: (${INK_ROWS})(d, 360, 360, 100), capPx: Number(document.querySelector('#gifPreview').dataset.capPx || 0), badge }; })()`);
+    const gi = await gifInk('#gifPreview img');
+    const wantCap = cap.mode !== 'none';
+    console.log(`GIF 첫 프레임 글자 높이: 그려진 줄 ${gi.ink}px (measureText ${gi.capPx}px) · «${capFinal}» ${wantCap ? '' : '(글자 없이)'}`);
+    if (wantCap && gi.ink < 28) issues.push(`[11] GIF 글자가 너무 작거나 없음: ${gi.ink}px`);
+    if (!wantCap && gi.capPx !== 0) issues.push(`[11] «글자 없이»인데 GIF 에 글자를 그림: ${gi.capPx}px`);
+    await check('11-motion');
     const gifStat = (id) => ev(`(async () => { const b = new Uint8Array(await (await fetch(document.querySelector('#gifPreview img').src)).arrayBuffer());
       return '${id} ' + (b[6] | b[7] << 8) + 'x' + (b[8] | b[9] << 8) + ' ' + Math.round(b.length / 1024) + 'KB'; })()`); // 프레임 수·투명은 check-assets 가 GIF 를 풀어 센다
     const motionStats = [];
     for (const id of ['bounce', 'sway', 'heart', 'shiver', 'kkadak']) {
       await tap(`#optMotion [data-id="${id}"]`);
       await until(ready(id), `미리보기 ${id}`, 20000);
-      if (await ev(`document.querySelector('#optMotion [data-id="${id}"]').getAttribute('aria-pressed')`) !== 'true') issues.push(`[10] ${id} 카드가 눌린 표시가 아님`);
+      if (await ev(`document.querySelector('#optMotion [data-id="${id}"]').getAttribute('aria-pressed')`) !== 'true') issues.push(`[11] ${id} 카드가 눌린 표시가 아님`);
       const n = await ev(`document.querySelectorAll('#poses .pose.sel').length`);
-      if (n !== 1) issues.push(`[10] 한 장 움직임인데 고른 그림 ${n}장`);
+      if (n !== 1) issues.push(`[11] 한 장 움직임인데 고른 그림 ${n}장`);
       motionStats.push(await gifStat(id));
     }
     // 한 장 움직임: 다른 표정을 누르면 그 그림으로 바뀐다
     await tap('#poses .pose:nth-child(2) .pick');
     await until(ready('kkadak'), '미리보기 (2번 그림)', 20000);
-    if (await ev(`[...document.querySelectorAll('#poses .pose')].map((p,i)=>p.classList.contains('sel')?i:-1).filter(i=>i>=0).join(',')`) !== '1') issues.push('[10] 한 장 움직임 그림 바꾸기가 안 됨');
+    if (await ev(`[...document.querySelectorAll('#poses .pose')].map((p,i)=>p.classList.contains('sel')?i:-1).filter(i=>i>=0).join(',')`) !== '1') issues.push('[11] 한 장 움직임 그림 바꾸기가 안 됨');
     if (C.motion === 'swap') {
       await tap('#optMotion [data-id="swap"]');
       await until(ready('swap'), '미리보기 두 장 번갈아', 20000);
@@ -362,31 +407,62 @@ async function run(kind) {
       await until(ready('swap'), '미리보기 (다시 뽑기 뒤)', 20000);
       // 한 장 움직임에서 2번을 골라 둔 채 «두 장 번갈아»로 오면 2번 + 1번(채움) → 1번 빼고 3번 넣기
       const s0 = await ev(`[...document.querySelectorAll('#poses .pose')].map((p,i)=>p.classList.contains('sel')?i:-1).filter(i=>i>=0).join(',')`);
-      if (s0 !== '0,1') issues.push(`[10] 두 장 번갈아로 바꿨을 때 채운 그림이 이상함: ${s0}`);
+      if (s0 !== '0,1') issues.push(`[11] 두 장 번갈아로 바꿨을 때 채운 그림이 이상함: ${s0}`);
       await tap('#poses .pose:nth-child(1) .pick');
       await tap('#poses .pose:nth-child(3) .pick');
       const sel = await ev(`[...document.querySelectorAll('#poses .pose')].map((p,i)=>p.classList.contains('sel')?i:-1).filter(i=>i>=0).join(',')`);
-      if (sel !== '1,2') issues.push(`[10] GIF 선택이 이상함: ${sel}`);
+      if (sel !== '1,2') issues.push(`[11] GIF 선택이 이상함: ${sel}`);
       await until(ready('swap'), '미리보기 두 장 번갈아 (2·3번)', 20000);
       motionStats.push(await gifStat('swap'));
-      await check('10b-swap');
+      await check('11b-swap');
     } else if (C.motion !== 'kkadak') {
       await tap(`#optMotion [data-id="${C.motion}"]`);
       await until(ready(C.motion), `미리보기 ${C.motion}`, 20000);
     }
+    // 완성 GIF 에 쓰인 그림 번호 → 그 그림의 글자가 있으면 짝꿍 GIF 에도 글자가 있어야 한다
+    const finalSel = await ev(`[...document.querySelectorAll('#poses .pose')].map((p,i)=>p.classList.contains('sel')?i:-1).filter(i=>i>=0)`);
+    const gifHasCap = wantCap && finalSel.some((i) => (capFinal.split(',')[i] || '').trim());
     await tap('#btnGif');
 
-    // 11. 완성
-    await waitStep(11);
-    await until(`document.querySelectorAll('#downloads a').length===4`, '내려받기 4개');
+    // 12. 완성
+    await waitStep(12);
+    await until(`document.querySelectorAll('#downloads a').length===4 && document.querySelectorAll('#thumbs img').length===3`, '내려받기 4개');
     await sleep(900); // /__save 업로드가 끝나도록
     const gifInfo = await ev(`(async () => { const b = await (await fetch(document.querySelector('#downloads a').href)).arrayBuffer(); const d = new DataView(b); return d.getUint16(6, true) + 'x' + d.getUint16(8, true) + ' ' + Math.round(b.byteLength / 1024) + 'KB'; })()`);
     const links = await ev(`[...document.querySelectorAll('#downloads a')].map(a=>a.download).join(' | ')`);
-    await check('11-done');
+    // 데모 모드: «AI 생성» 배지가 그림에 없어야 한다 (오른쪽 아래 배지 자리의 짙은 회색 알약)
+    const badgePx = await ev(`(async () => { const img = new Image(); img.src = document.querySelectorAll('#downloads a')[1].href; await img.decode();
+      const c = document.createElement('canvas'); c.width = img.naturalWidth; c.height = img.naturalHeight; const x = c.getContext('2d'); x.drawImage(img, 0, 0);
+      const W = c.width, d = x.getImageData(0, 0, W, W).data; let n = 0; for (let y = Math.round(W * .9); y < W; y++) for (let k = Math.round(W * .78); k < W; k++) { const i = (y * W + k) * 4; if (d[i+3] >= 185 && d[i+3] <= 215 && Math.abs(d[i] - 40) < 25 && Math.abs(d[i+1] - 40) < 25 && Math.abs(d[i+2] - 48) < 25) n++; } return n; })()`);
+    if (badgePx > 150) issues.push(`[12] 데모인데 PNG 에 «AI 생성» 배지가 그려짐 (${badgePx}px)`);
+    await check('12-done');
+    let partnerInfo = '';
+    if (C.partner) {
+      await tap('#openPartner');
+      await waitStep(13);
+      if ((await ev(`document.querySelector('#btnPartner').getAttribute('aria-disabled')`)) !== 'true') issues.push('[13] 짝꿍을 안 골랐는데 만들기 버튼이 켜져 있음');
+      await check('13-partner');
+      await tap(`#optPartnerKind [data-id="${C.partner.kind}"]`);
+      if (C.partner.species) await tap(`#partnerSpecies [data-id="${C.partner.species}"]`);
+      const pk = await ev(`({ btn: document.querySelector('#btnPartner').textContent, color: [...document.querySelectorAll('#partnerColors .color[aria-pressed=true]')].map(b=>b.getAttribute('aria-label')).join(','),
+        colors: [...document.querySelectorAll('#partnerColors .color')].map(b=>b.getAttribute('aria-label')).join(','), species: [...document.querySelectorAll('#partnerSpecies .opt[aria-pressed=true]')].map(b=>b.dataset.id).join(',') })`);
+      if (pk.btn !== '짝꿍 4장 더 만들기') issues.push(`[13] 버튼 글이 다름: ${pk.btn}`);
+      if (/색색/.test(pk.colors)) issues.push(`[13] 색 이름이 겹침: ${pk.colors}`);
+      await check('13b-partner-pick');
+      await tap('#btnPartner');
+      await waitStep(14);
+      await until(`document.querySelectorAll('#dlMe a').length===4 && document.querySelectorAll('#dlPartner a').length===4 && document.querySelectorAll('#pairStage img').length===2`, '짝꿍 내려받기 8개', 30000);
+      await sleep(900);
+      const pi = await gifInk('#pairStage .stage:nth-child(2) img');
+      partnerInfo = `짝꿍 (완성 GIF 그림 ${finalSel.map((i) => i + 1).join('·')}번 글자 ${gifHasCap ? '있음' : '없음'}): ${C.partner.kind === 'color' ? `다른 색 «${pk.color}»` : `다른 동물 «${pk.species}»`} · 버튼 «${pk.btn}» · 짝꿍 GIF 글자 높이 ${pi.ink}px · 내려받기 ${await ev(`[...document.querySelectorAll('#dlPartner a')].map(a=>a.download).join(' | ')`)}`;
+      if (gifHasCap && pi.ink < 28) issues.push(`[14] 짝꿍 GIF 글자가 없음: ${pi.ink}px`);
+      if (!gifHasCap && pi.ink && C.acc.length === 0) issues.push(`[14] 글자 없는 그림인데 짝꿍 GIF 에 글자색: ${pi.ink}px`);
+      await check('14-partner-done');
+    }
     // 실제로 불러온 웹폰트 (document.fonts)
     const fonts = await ev(`document.fonts.ready.then(() => [...document.fonts].filter((f) => f.status === 'loaded').map((f) => f.family.replace(/"/g, '') + ' ' + f.weight).join(', '))`);
     const families = await ev(`['.q', '.btn.primary', '.brand'].map((s) => s + ' → ' + getComputedStyle(document.querySelector('.screen:not([hidden]) ' + s) || document.querySelector(s)).fontFamily.split(',')[0]).join(' / ')`);
-    return { rec, gifInfo, links, issues, shots, fonts, families, motionStats };
+    return { rec, gifInfo, links, issues, shots, fonts, families, motionStats, capRec, capFinal, partnerInfo };
   } finally { await close(); }
 }
 
@@ -416,12 +492,34 @@ function dominantOpaque(file) {
     console.log(`움직임 미리보기: ${r.motionStats.join(' / ')}`);
     console.log(`GIF: ${r.gifInfo}`);
     console.log(`내려받기: ${r.links}`);
+    console.log(`글자 추천: ${r.capRec} → 넣은 글: ${CASES[c].caption.mode === 'none' ? '(글자 없이)' : r.capFinal}`);
+    if (r.partnerInfo) console.log(r.partnerInfo);
     if (r.shots.length) console.log(`캡처 ${r.shots.length}장 → docs/screens/`);
     console.log(r.issues.length ? `화면 문제 ${r.issues.length}건:\n  ${r.issues.join('\n  ')}` : '화면 검사: 겹침·잘림·글자 넘침·작은 버튼·상자·비고형 글·14px 미만 글자 없음, 웹폰트 적용됨');
     bad += r.issues.length;
     const dir = path.join(OUT, `${c}${PHONE ? '_phone' : ''}`);
     fs.rmSync(dir, { recursive: true, force: true }); fs.mkdirSync(dir, { recursive: true });
     for (const f of fs.readdirSync(OUT)) if (/\.(png|gif|jpg)$/.test(f)) fs.renameSync(path.join(OUT, f), path.join(dir, f));
+    // 저장된 PNG(512) 의 위쪽 띠 글자 높이 — 글자를 넣었으면 있어야 하고 «글자 없이»면 없어야 한다
+    const capWant = CASES[c].caption.mode !== 'none' ? r.capFinal.split(',') : ['', '', ''];
+    for (const f of fs.readdirSync(dir).filter((f) => /^(partner_)?pose_\d.*\.png$/.test(f)).sort()) {
+      const d = decodePNG(fs.readFileSync(path.join(dir, f)));
+      const k = Number(/pose_(\d)/.exec(f)[1]) - 1, want = (capWant[k] || '').trim();
+      if (want) {
+        const ink = inkRows(d.rgba, d.w, d.h, Math.round(d.h * 0.25));
+        console.log(`  ${f.padEnd(28)} 글자 «${want}» 높이 ${ink}px / ${d.w}`);
+        if (ink < 40) { console.log(`    NG 글자가 PNG 에 없음`); bad++; }
+      } else {
+        // 글자가 없으면 저장 PNG 가 서버가 준 표정 그림 그대로여야 한다: base.png 안 사양으로 데모 표정을 다시 그려 픽셀 비교
+        const baseF = path.join(dir, f.startsWith('partner_') ? 'partner_base.png' : 'base.png');
+        const spec = JSON.parse(Buffer.from(readText(fs.readFileSync(baseF))['emoji-spec'], 'base64').toString());
+        const raw = decodePNG(demo._png(spec, /pose_\d_(\w+)\.png$/.exec(f)[1]));
+        let diff = 0; for (let i = 0; i < raw.rgba.length; i += 4) if (Math.abs(raw.rgba[i + 3] - d.rgba[i + 3]) > 8 || (raw.rgba[i + 3] > 128 && Math.max(...[0, 1, 2].map((c) => Math.abs(raw.rgba[i + c] - d.rgba[i + c]))) > 8)) diff++;
+        const pct = diff / (d.w * d.h) * 100;
+        console.log(`  ${f.padEnd(28)} 글자 없음 · 원래 표정 그림과 다른 픽셀 ${pct.toFixed(2)}%`);
+        if (pct > 0.5) { console.log(`    NG 글자 없는데 그림이 바뀜`); bad++; }
+      }
+    }
     const refFile = path.join(dir, 't_reference.png');
     if (fs.existsSync(refFile)) {
       const ref = decodePNG(fs.readFileSync(refFile));
