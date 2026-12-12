@@ -33,7 +33,7 @@ export function setupRefPad({ onChange, toast }) {
   for (const c of COLORS) {
     const b = document.createElement('button');
     b.type = 'button'; b.className = 'swatch'; b.style.setProperty('--c', c); b.dataset.c = c;
-    b.setAttribute('aria-label', `색 ${c}`);
+    b.setAttribute('aria-label', `펜 색 ${COLORS.indexOf(c) + 1}`);
     onPress(b, () => { st.color = c; st.eraser = false; syncTools(); });
     sw.appendChild(b);
   }
@@ -122,7 +122,6 @@ export function setupRefPad({ onChange, toast }) {
     st.ref = ref;
     $('#refPreview').hidden = false;
     $('#refThumb').src = ref.dataUrl;
-    $('#refLabel').textContent = ref.label;
     onChange?.(ref);
   }
   function clearRef() {

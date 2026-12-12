@@ -4,7 +4,7 @@
 // 서버(/api/generate)·공급자·GIF·그림판 기능은 그대로 쓰고 화면 흐름만 여기서 맡는다.
 import { makeGif, labeledPng } from './motion.js';
 import { setupRefPad } from './refpad.js';
-import { SPECIES, COLORS, PERSONAS, USES, ACCESSORIES, PHRASES, surveyToPrompt, recommendEmotions } from './survey.js';
+import { SPECIES, COLORS, PERSONAS, USES, ACCESSORIES, surveyToPrompt, recommendEmotions } from './survey.js';
 
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
@@ -37,29 +37,18 @@ async function saveForCheck(name, blobOrUrl) {
   const blob = typeof blobOrUrl === 'string' ? await (await fetch(blobOrUrl)).blob() : blobOrUrl;
   await fetch(`/__save?name=${encodeURIComponent(name)}`, { method: 'POST', body: blob }).catch(() => {});
 }
-// 받침 있으면 «은», 없으면 «는» (한글이 아니면 «은(는)»)
-const josa = (w) => { const c = w.trim().slice(-1).charCodeAt(0) - 0xac00; return c < 0 || c > 11171 ? '은(는)' : c % 28 ? '은' : '는'; };
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 // 짧은 문자열 해시 (같은 입력이면 다시 만들지 않으려고)
 const hash = (s) => { let h = 2166136261; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return (h >>> 0).toString(36); };
 
 // ---------- 생성 중 화면 ----------
-let loadTimer = null;
-function loading(on, title = '만드는 중…', estimate = '') {
+// 걸리는 시간·모드 안내 글은 두지 않는다 (통통 튀는 캐릭터가 «만드는 중»을 보여 준다)
+function loading(on, title = '만드는 중…') {
   S.busy = on;
   $('#loading').hidden = !on;
   $('#app').classList.toggle('is-busy', on);
-  clearInterval(loadTimer);
-  if (!on) return;
-  $('#loadTitle').textContent = title;
-  const t0 = Date.now();
-  const tick = () => {
-    const sec = Math.floor((Date.now() - t0) / 1000);
-    $('#loadTime').textContent = sec >= 2 ? `${estimate} · ${sec}초째` : estimate;
-  };
-  tick(); loadTimer = setInterval(tick, 1000);
+  if (on) $('#loadTitle').textContent = title;
 }
-const est = (real, demo = '데모 모드: 보통 2~15초 걸려요') => (S.mode && !S.mode.demo ? real : demo);
 
 // ---------- 진행 표시 ----------
 const GROUPS = [
@@ -141,10 +130,10 @@ function restart() {
 $$('.restart').forEach((b) => b.addEventListener('click', restart));
 
 // ---------- 선택 카드 만들기 ----------
-function optButton({ id, t, d, pressed, onPick, key }) {
+function optButton({ id, t, pressed, onPick, key }) {
   const b = document.createElement('button');
   b.type = 'button'; b.className = 'opt'; b.dataset.id = id;
-  b.innerHTML = `<span class="t">${esc(t)}</span>${d ? `<span class="d">${esc(d)}</span>` : ''}`;
+  b.innerHTML = `<span class="t">${esc(t)}</span>`;
   b.setAttribute('aria-pressed', pressed ? 'true' : 'false');
   if (key) b.dataset.key = key;
   b.addEventListener('click', onPick);
@@ -204,7 +193,7 @@ $('#colorNext').addEventListener('click', () => {
 // 3. 성격 · 4. 쓰는 곳
 function singleList(box, list, key, next) {
   for (const it of list) {
-    box.appendChild(optButton({ id: it.id, t: it.ko, d: it.desc, onPick: (e) => { S.a[key] = it.id; pickAndNext(box, e.currentTarget, next); } }));
+    box.appendChild(optButton({ id: it.id, t: it.ko, onPick: (e) => { S.a[key] = it.id; pickAndNext(box, e.currentTarget, next); } }));
   }
 }
 singleList($('#optPersona'), PERSONAS, 'persona', 4);
@@ -219,7 +208,7 @@ for (const ac of ACCESSORIES) {
     S.a.accNone = false; RENDER[5]();
   } }));
 }
-const accNone = optButton({ id: 'none', t: '없음', d: '꾸미지 않을래요', onPick: () => { S.a.accessories = []; S.a.accNone = true; RENDER[5](); setTimeout(() => accNext(), REDUCED ? 0 : 180); } });
+const accNone = optButton({ id: 'none', t: '없음', onPick: () => { S.a.accessories = []; S.a.accNone = true; RENDER[5](); setTimeout(() => accNext(), REDUCED ? 0 : 180); } });
 accNone.classList.add('wide');
 accBox.appendChild(accNone);
 function accNext() {
@@ -243,9 +232,6 @@ const RENDER = {
   6: () => {
     const v = S.refView;
     $('#refChoose').hidden = !!v; $('#refDraw').hidden = v !== 'draw'; $('#refUpload').hidden = v !== 'upload';
-    $('#refSub').textContent = v === 'draw' ? '대충 그려도 괜찮아요. 모양과 색을 따라 다듬어요.'
-      : v === 'upload' ? '내가 그린 그림·내가 만든 그림 한 장만 올려 주세요. 사람 얼굴 사진·남의 캐릭터는 안 돼요.'
-        : '안 해도 괜찮아요. 대충 그린 낙서 한 장이면 모양·색을 따라 다듬어요.';
     $('#q6').textContent = v === 'draw' ? '쓱쓱 그려 주세요' : v === 'upload' ? '그림을 올려 주세요' : '그림으로 알려 줄래요?';
   },
   7: () => renderBase(),
@@ -266,10 +252,10 @@ document.addEventListener('keydown', (e) => {
 
 // ---------- 0. 시작 ----------
 $('#start').addEventListener('click', () => {
-  if (!$('#agree').checked) { $('#agreeMsg').hidden = false; $('#consent').classList.add('need'); $('#agree').focus(); return; }
+  if (!$('#agree').checked) { $('#agreeMsg').hidden = false; $('#agree').focus(); return; }
   go(1);
 });
-$('#agree').addEventListener('change', () => { if ($('#agree').checked) { $('#agreeMsg').hidden = true; $('#consent').classList.remove('need'); } });
+$('#agree').addEventListener('change', () => { if ($('#agree').checked) $('#agreeMsg').hidden = true; });
 
 // ---------- 6. 그림으로 알려 주기 ----------
 const refpad = setupRefPad({ toast });
@@ -294,7 +280,7 @@ async function makeBase(ref) {
   const p = surveyToPrompt(S.a);
   const sig = hash(JSON.stringify([p.taste, p.situation, p.styleHint, ref ? hash(ref.dataUrl) : '']));
   if (S.base && S.baseSig === sig) return go(7); // 같은 답·같은 그림이면 다시 만들지 않는다 (뒤로 왔다가 그대로 넘어간 경우)
-  loading(true, ref ? '그림을 따라 캐릭터를 다듬는 중…' : '고른 답으로 캐릭터를 그리는 중…', est('보통 10~30초 걸려요'));
+  loading(true, ref ? '그림을 따라 그리는 중…' : '캐릭터를 그리는 중…');
   try {
     const j = await api({ action: 'base', taste: p.taste, situation: p.situation, styleHint: p.styleHint, choices: p.choices, reference: ref ? ref.dataUrl : undefined });
     setBase(j.images[0].dataUrl, j);
@@ -314,30 +300,6 @@ function renderBase() {
   const st = $('#baseStage');
   st.innerHTML = '';
   const img = new Image(); img.src = S.base; img.alt = '만든 기준 캐릭터'; st.appendChild(img);
-  // 무엇이 반영됐는지: 그림 아래 작은 글 한 줄 + «무엇이 반영됐나요?» 를 누르면 자세히
-  const p = surveyToPrompt(S.a);
-  const demo = !S.mode || S.mode.demo;
-  const lines = [];
-  let short;
-  if (demo) {
-    const got = S.applied.length ? S.applied : p.summary.filter((x) => /^(종류|색|꾸미기)/.test(x));
-    short = `데모 모드 · ${got.map((x) => x.replace(/\s*\(.*\)$/, '')).join(' · ')}${S.usedRef ? ' · 그림 참고' : ''}`;
-    if (S.a.speciesText) short += ` · «${S.a.speciesText}»${josa(S.a.speciesText)} 비슷한 동물로`;
-    lines.push(`<b>그림에 반영</b> ${esc(got.join(' · '))}`);
-    if (S.a.speciesText) lines.push(`<b>직접 쓴 종류</b> «${esc(S.a.speciesText)}»${josa(S.a.speciesText)} 데모가 그릴 줄 몰라 비슷한 동물로 대신했어요 (실제 AI 모드에서 반영)`);
-    if (S.usedRef) lines.push(`<b>그림 참고</b> 데모는 그림에서 색·비율만 읽어요 (모양·포즈는 실제 AI 모드에서)`);
-    else if (/거의 비어/.test(S.baseNote)) lines.push(esc(S.baseNote));
-    lines.push(`<b>성격·쓰는 곳</b> 데모에서는 표정 추천과 말투 문구에만 반영해요 (실제 AI 모드는 얼굴·분위기에도 반영)`);
-  } else {
-    short = `AI 생성 · ${p.summary.slice(0, 2).join(' · ')}${S.usedRef ? ' · 그림 참고' : ''}`;
-    lines.push(`<b>AI 에 전달</b> ${esc(p.summary.join(' · '))}${S.usedRef ? ' · 그림 참고' : ''}`);
-    if (S.baseNote) lines.push(esc(S.baseNote));
-  }
-  for (const n of S.revNotes) lines.push(`<b>고친 것</b> ${esc(n.replace(/^데모 모드에서 반영:\s*/, ''))}`);
-  const box = $('#applied');
-  const wasOpen = !!box.querySelector('details[open]');
-  box.innerHTML = `<p class="line">${esc(short)}${S.revNotes.length ? ` · 고친 것 ${S.revNotes.length}번` : ''}</p>`
-    + `<details class="more"${wasOpen ? ' open' : ''}><summary>무엇이 반영됐나요?</summary>${lines.map((l) => `<p>${l}</p>`).join('')}</details>`;
 }
 function toggleRevise(on) {
   $('#reviseBox').hidden = !on;
@@ -350,7 +312,7 @@ $('#likeBase').addEventListener('click', () => go(8));
 async function revise() {
   const revision = $('#revision').value.trim();
   if (revision.length < 2) return toast('고칠 점을 한 줄로 적어 주세요. 예: 눈을 더 크게');
-  loading(true, '기준 그림을 넣고 고치는 중…', est('보통 10~30초 걸려요'));
+  loading(true, '고치는 중…');
   try {
     const j = await api({ action: 'revise', baseImage: S.base, revision });
     const keep = S.applied, keepNote = S.baseNote, keepRev = S.revNotes;
@@ -359,7 +321,7 @@ async function revise() {
     if (SAVE) await saveForCheck('base.png', j.images[0].dataUrl);
     $('#revision').value = '';
     toggleRevise(false); renderBase();
-    toast(j.note || '고쳐서 다시 뽑았어요.');
+    toast('고쳐서 다시 뽑았어요');
   } catch (e) { toast(e.message); } finally { loading(false); }
 }
 $('#btnRevise').addEventListener('click', revise);
@@ -369,8 +331,6 @@ $('#revision').addEventListener('keydown', (e) => { if (e.key === 'Enter') revis
 function renderEmotions() {
   const forKey = `${S.a.persona}|${S.a.use}`;
   if (S.emoFor !== forKey) { S.emotions = recommendEmotions(S.a); S.emoFor = forKey; }
-  const per = PERSONAS.find((x) => x.id === S.a.persona), use = USES.find((x) => x.id === S.a.use);
-  $('#emoHint').textContent = per && use ? `«${per.ko}» 성격, «${use.ko}»에 어울리는 3개를 골라 뒀어요. 바꿔도 돼요.` : '3개를 골라 주세요.';
   const box = $('#emotions'); box.innerHTML = '';
   for (const e of S.emoList) {
     const b = document.createElement('button');
@@ -385,14 +345,14 @@ function renderEmotions() {
     box.appendChild(b);
   }
   const n = S.emotions.length;
-  $('#emoCount').textContent = n === 3 ? '3개를 골랐어요' : `${n}개 골랐어요 · ${3 - n}개 더 골라 주세요`;
+  $('#btnPoses').textContent = n === 3 ? '표정 3개 만들기' : `${3 - n}개 더 골라 주세요`;
   $('#btnPoses').setAttribute('aria-disabled', String(n !== 3));
 }
 $('#btnPoses').addEventListener('click', async () => {
   if (S.emotions.length !== 3) return toast('표정을 정확히 3개 골라 주세요.');
   const sig = hash(S.base) + S.emotions.join(',');
   if (S.posesSig === sig && S.poses.some((p) => p.dataUrl)) return go(9);
-  loading(true, '같은 캐릭터로 표정 3개를 만드는 중…', est('3장을 한꺼번에 만들어서 20~60초쯤 걸려요', '데모 모드: 3장이라 5~30초쯤 걸려요'));
+  loading(true, '표정 3개를 만드는 중…');
   try {
     const j = await api({ action: 'pose', baseImage: S.base, emotions: S.emotions });
     S.poses = j.images; S.posesSig = sig; S.gif = null;
@@ -404,7 +364,6 @@ $('#btnPoses').addEventListener('click', async () => {
 });
 
 // ---------- 9. 표정 결과 · GIF ----------
-const phrase = (id) => (PHRASES[id] && PHRASES[id][S.a.use]) || '';
 function renderPoses() {
   const box = $('#poses'); box.innerHTML = '';
   S.poses.forEach((p, i) => {
@@ -417,7 +376,7 @@ function renderPoses() {
     pick.setAttribute('aria-label', `${p.label}${order >= 0 ? `, 움직이는 이모티콘 ${order + 1}번째` : ''} — 눌러서 고르기`);
     pick.innerHTML = p.dataUrl
       ? `<span class="stage checker"><img alt="" src="${p.dataUrl}"></span><span class="badge" aria-hidden="true">${order >= 0 ? order + 1 : ''}</span>`
-      : `<span class="err">못 만들었어요<br><small>${esc(p.error || '')}</small></span>`;
+      : `<span class="err">못 만들었어요</span>`;
     pick.disabled = !p.dataUrl;
     pick.addEventListener('click', () => {
       const k = S.selected.indexOf(i);
@@ -425,21 +384,19 @@ function renderPoses() {
       else { S.selected.push(i); if (S.selected.length > 2) S.selected.shift(); }
       S.gif = null; renderPoses(); $$('#poses .pick')[i]?.focus();
     });
-    const cap = document.createElement('div'); cap.className = 'cap';
-    cap.innerHTML = `<b>${esc(p.label)}</b>${phrase(p.id) ? `<span class="say">«${esc(phrase(p.id))}»</span>` : ''}`;
     const again = document.createElement('button');
     again.type = 'button'; again.className = 'btn small'; again.textContent = '다시 뽑기';
     again.setAttribute('aria-label', `${p.label} 다시 뽑기`);
     again.addEventListener('click', () => redoPose(i));
-    card.append(pick, cap, again);
+    card.append(pick, again);
     box.appendChild(card);
   });
   const n = S.selected.length;
-  $('#pickCount').textContent = n === 2 ? '2장을 골랐어요 · 번갈아 움직여요' : `${n}장 골랐어요 · ${2 - n}장 더 눌러 주세요`;
+  $('#btnGif').textContent = n === 2 ? '움직이는 이모티콘 만들기' : `${2 - n}장 더 골라 주세요`;
   $('#btnGif').setAttribute('aria-disabled', String(n !== 2));
 }
 async function redoPose(i) {
-  loading(true, `«${S.poses[i].label}» 다시 만드는 중…`, est('보통 10~30초 걸려요'));
+  loading(true, `«${S.poses[i].label}» 다시 만드는 중…`);
   try {
     const j = await api({ action: 'pose', baseImage: S.base, emotions: [S.poses[i].id] });
     S.poses[i] = j.images[0]; S.gif = null;
@@ -448,7 +405,7 @@ async function redoPose(i) {
 }
 $('#btnGif').addEventListener('click', async () => {
   if (S.selected.length !== 2) return toast('움직이는 이모티콘에 쓸 그림 2장을 눌러 골라 주세요.');
-  loading(true, '움직이는 이모티콘을 만드는 중…', '브라우저에서 바로 만들어요 · 1~2초');
+  loading(true, '움직이는 이모티콘을 만드는 중…');
   try {
     const t0 = performance.now();
     const g = await makeGif(S.selected.map((i) => S.poses[i].dataUrl), {
@@ -475,10 +432,7 @@ async function renderFinal() {
   main.src = S.gif ? url(S.gif.blob) : ok[0].dataUrl;
   main.alt = S.gif ? '움직이는 이모티콘 미리보기' : `${ok[0].label} 이모티콘`;
   stage.appendChild(main);
-  $('#gifInfo').textContent = S.gif
-    ? `${S.gif.width}×${S.gif.height} · ${S.gif.frames}프레임 · ${(S.gif.bytes.length / 1024).toFixed(0)}KB · 투명 배경`
-    : '움직이는 이모티콘 없이 PNG 만 저장해요';
-  $('#thumbs').innerHTML = ok.map((p) => `<figure><span class="stage checker"><img src="${p.dataUrl}" alt="${esc(p.label)}"></span><figcaption>${esc(p.label)}</figcaption></figure>`).join('');
+  $('#thumbs').innerHTML = ok.map((p) => `<span class="stage checker"><img src="${p.dataUrl}" alt="${esc(p.label)}"></span>`).join('');
 
   const box = $('#downloads'); box.innerHTML = '';
   const badge = $('#optBadge').checked;
@@ -489,7 +443,7 @@ async function renderFinal() {
     a.innerHTML = `<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M12 4v11m0 0l-4.5-4.5M12 15l4.5-4.5M5 19.5h14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg><span>${esc(text)}</span>`;
     box.appendChild(a);
   };
-  if (S.gif) dl(url(S.gif.blob), '골라티콘_움직이는_AI생성.gif', '움직이는 이모티콘 GIF 저장', true);
+  if (S.gif) dl(url(S.gif.blob), '골라티콘_움직이는_AI생성.gif', '움직이는 이모티콘 저장', true);
   for (const [n, p] of ok.entries()) {
     const blob = await labeledPng(p.dataUrl, badge);
     if (run !== renderFinal.run) return;
@@ -505,13 +459,9 @@ async function init() {
   try {
     const j = await (await fetch('/api/generate')).json();
     S.mode = j.mode; S.emoList = j.emotions;
-    const m = $('#mode');
-    m.textContent = j.mode.demo ? '데모' : 'AI';
-    m.className = `mode ${j.mode.demo ? 'demo' : 'real'}`;
-    m.title = j.mode.demo ? '데모 모드: 키가 없어 AI 대신 코드로 그린 캐릭터를 보여 줘요' : j.mode.label;
-    m.setAttribute('aria-label', m.title);
+    // 서비스 이름 옆 색 글자 한 단어: 데모일 때만 «데모», 실제 AI 일 때는 아무것도 붙이지 않는다
+    $('#mode').textContent = j.mode.demo ? '데모' : '';
   } catch (e) {
-    $('#mode').textContent = '연결 실패';
     toast('서버에 연결하지 못했어요. 잠시 후 새로 고쳐 주세요.');
   }
 }

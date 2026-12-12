@@ -5,7 +5,8 @@
 //     upload : 6 «그림 올리기»(브라우저에서 만든 JPG)
 //     skip   : 1 «직접 쓰기» + 2 «직접 고르기» 색 + 6 «건너뛰기» + 7 «한 줄로 고치기» + 뒤로 가기 두 번
 //   --shots : 단계마다 화면 캡처를 docs/screens/<경우>-<phone|desktop>-<단계>.png 로 저장
-// 단계마다 화면 검사: 가로 넘침, 화면 밖으로 잘린 요소, 글자 넘침, 44px 보다 작은 버튼 → 있으면 실패.
+// 단계마다 화면 검사: 가로 넘침, 화면 밖으로 잘린 요소, 글자 넘침, 44px 보다 작은 버튼, 남은 상자,
+//   비고형 글(보이는 글에 #rrggbb 색 코드·×숫자 배율·KB·ms), 14px 미만 글자(번호 배지 제외), 웹폰트(Jua·Pretendard) 미적용 → 있으면 실패.
 // 누르기는 element.click() 이 아니라 마우스(데스크톱)·터치(폰) 입력을 좌표로 보낸다.
 'use strict';
 const fs = require('fs');
@@ -52,7 +53,7 @@ const AUDIT = `(() => {
   const issues = [];
   const vw = document.documentElement.clientWidth;
   if (document.documentElement.scrollWidth > vw + 1) issues.push('가로 넘침 ' + document.documentElement.scrollWidth + '>' + vw);
-  const vis = (el) => { const r = el.getBoundingClientRect(); const cs = getComputedStyle(el); return r.width > 0 && r.height > 0 && cs.visibility !== 'hidden' && !el.closest('[hidden]'); };
+  const vis = (el) => { const r = el.getBoundingClientRect(); const cs = getComputedStyle(el); return r.width > 0 && r.height > 0 && cs.visibility !== 'hidden' && !el.closest('[hidden], .sr'); };
   const name = (el) => (el.getAttribute('aria-label') || el.textContent || el.id || el.className).trim().replace(/\\s+/g, ' ').slice(0, 24);
   for (const el of document.querySelectorAll('button, a.btn, summary, select, input:not([type=checkbox]):not([type=file]), .check')) {
     if (!vis(el)) continue;
@@ -87,6 +88,24 @@ const AUDIT = `(() => {
     const a = blocks[i - 1].getBoundingClientRect(), b = blocks[i].getBoundingClientRect();
     if (b.top < a.bottom - 1 && !blocks[i].matches('.in-fwd,.in-back')) issues.push('겹침 «' + name(blocks[i - 1]) + '» / «' + name(blocks[i]) + '» ' + Math.round(a.bottom - b.top) + 'px');
   }
+  // 비고형 글: 사용자에게 보이는 글에 색 코드·배율·용량·시간 단위가 있으면 안 된다
+  const txt = document.body.innerText;
+  for (const [re, what] of [[/#[0-9a-f]{6}\\b/i, '색 코드'], [/×\\s?\\d|\\d\\s?×/, '×숫자 배율'], [/\\d\\s?KB\\b|\\bKB\\b/i, 'KB'], [/\\d\\s?ms\\b/, 'ms']]) {
+    const m = txt.match(re); if (m) issues.push('비고형 글 (' + what + ') «' + txt.slice(Math.max(0, m.index - 12), m.index + 12).replace(/\\s+/g, ' ') + '»');
+  }
+  // 14px 미만 글자 (번호 배지 제외)
+  for (const el of document.querySelectorAll('body *')) {
+    if (!vis(el) || el.closest('.badge, .sr')) continue;
+    const own = [...el.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim());
+    const fs = parseFloat(getComputedStyle(el).fontSize);
+    if (own && fs < 14) issues.push('14px 미만 글자 ' + fs + 'px «' + name(el) + '»');
+  }
+  // 웹폰트: 질문은 Jua, 버튼은 Pretendard 로 실제 그려지는지
+  const q = document.querySelector('.screen:not([hidden]) .q');
+  if (q && !/^"?Jua/.test(getComputedStyle(q).fontFamily)) issues.push('질문 글꼴이 Jua 가 아님');
+  if (!document.fonts.check('30px Jua', '가')) issues.push('Jua 글꼴 안 불러옴');
+  if (!document.fonts.check('700 20px Pretendard', '가')) issues.push('Pretendard 700 안 불러옴');
+  if (!document.fonts.check('500 16px Pretendard', '가')) issues.push('Pretendard 500 안 불러옴');
   return [...new Set(issues)];
 })()`;
 
@@ -269,12 +288,6 @@ async function run(kind) {
     // 7. 시안
     await waitStep(7);
     await check('07-base');
-    // «무엇이 반영됐나요?» 글자 링크를 눌러 자세한 설명이 펼쳐지는지
-    await tap('#applied summary');
-    if (!(await ev(`document.querySelector('#applied details').open`))) issues.push('[07] «무엇이 반영됐나요?» 가 안 펼쳐짐');
-    const note = await ev(`document.querySelector('#applied').innerText`);
-    await check('07c-applied');
-    await tap('#applied summary'); // 다시 접기
     if (C.revise) {
       await tap('#openRevise');
       await type('#revision', C.revise);
@@ -314,10 +327,13 @@ async function run(kind) {
     await waitStep(10);
     await until(`document.querySelectorAll('#downloads a').length===4`, '내려받기 4개');
     await sleep(900); // /__save 업로드가 끝나도록
-    const gifInfo = await ev(`document.querySelector('#gifInfo').textContent`);
+    const gifInfo = await ev(`(async () => { const b = await (await fetch(document.querySelector('#downloads a').href)).arrayBuffer(); const d = new DataView(b); return d.getUint16(6, true) + 'x' + d.getUint16(8, true) + ' ' + Math.round(b.byteLength / 1024) + 'KB'; })()`);
     const links = await ev(`[...document.querySelectorAll('#downloads a')].map(a=>a.download).join(' | ')`);
     await check('10-done');
-    return { note, rec, gifInfo, links, issues, shots };
+    // 실제로 불러온 웹폰트 (document.fonts)
+    const fonts = await ev(`document.fonts.ready.then(() => [...document.fonts].filter((f) => f.status === 'loaded').map((f) => f.family.replace(/"/g, '') + ' ' + f.weight).join(', '))`);
+    const families = await ev(`['.q', '.btn.primary', '.brand'].map((s) => s + ' → ' + getComputedStyle(document.querySelector('.screen:not([hidden]) ' + s) || document.querySelector(s)).fontFamily.split(',')[0]).join(' / ')`);
+    return { rec, gifInfo, links, issues, shots, fonts, families };
   } finally { await close(); }
 }
 
@@ -341,12 +357,13 @@ function dominantOpaque(file) {
     if (fs.existsSync(OUT)) for (const f of fs.readdirSync(OUT)) if (/\.(png|gif)$/.test(f)) fs.unlinkSync(path.join(OUT, f));
     console.log(`\n=== ${c} ${PHONE ? '(폰 390x844, 터치)' : '(데스크톱 1280x900, 마우스)'} ===`);
     const r = await run(c);
-    console.log(`반영 표시: ${r.note.replace(/\n/g, ' / ')}`);
+    console.log(`불러온 웹폰트: ${r.fonts}`);
+    console.log(`쓰인 글꼴: ${r.families}`);
     console.log(`추천 표정: ${r.rec}`);
     console.log(`GIF: ${r.gifInfo}`);
     console.log(`내려받기: ${r.links}`);
     if (r.shots.length) console.log(`캡처 ${r.shots.length}장 → docs/screens/`);
-    console.log(r.issues.length ? `화면 문제 ${r.issues.length}건:\n  ${r.issues.join('\n  ')}` : '화면 검사: 겹침·잘림·글자 넘침·작은 버튼 없음');
+    console.log(r.issues.length ? `화면 문제 ${r.issues.length}건:\n  ${r.issues.join('\n  ')}` : '화면 검사: 겹침·잘림·글자 넘침·작은 버튼·상자·비고형 글·14px 미만 글자 없음, 웹폰트 적용됨');
     bad += r.issues.length;
     const dir = path.join(OUT, `${c}${PHONE ? '_phone' : ''}`);
     fs.rmSync(dir, { recursive: true, force: true }); fs.mkdirSync(dir, { recursive: true });

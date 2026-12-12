@@ -91,9 +91,21 @@ Cloudflare 이미지 모델 단가(같은 페이지): `flux-1-schnell` 512×512 
 
 그 밖의 의존성은 없다 (Node 내장 `http`, `fs`, `zlib`, `fetch` 만 사용). 그림판·파일 줄이기는 브라우저 Canvas/Pointer Events 만 쓰고, 이번에 더한 외부 라이브러리는 없다.
 
-**글꼴 (2026-12-12 설문형 화면)**: 외부 글꼴을 내려받지 않는다(CDN 없음). `system-ui, -apple-system, "Pretendard", "Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans KR"` 순서의 **시스템 글꼴**만 쓴다.
-Pretendard 는 기기에 이미 설치돼 있을 때만 쓰이고 파일을 배포하지 않으므로 라이선스 파일을 넣지 않았다(Pretendard 를 CDN 으로 붙이게 되면 SIL Open Font License 1.1 원문 링크를 여기에 적을 것).
-화면의 아이콘(뒤로 가기 화살표, 내려받기 화살표, 로딩 실루엣)은 직접 그린 인라인 SVG 몇 줄이고, 예시 캐릭터 그림 3장(`public/img/example-*.png`)은 데모 그리기 코드(`tools/make-examples.js`)로 만든 것이다.
+**글꼴**: 2026-12-12 부터 웹폰트 2종을 `public/fonts/` 에 woff2 로 함께 배포한다 → 아래 4-2.
+화면의 아이콘(뒤로 가기 화살표, 내려받기 화살표, 직접 고르기 «+», 로딩 실루엣)은 직접 그린 인라인 SVG 몇 줄이고, 예시 캐릭터 그림 3장(`public/img/example-*.png`)은 데모 그리기 코드(`tools/make-examples.js`)로 만든 것이다.
+
+## 4-2. 웹폰트 (2026-12-12 확인)
+
+browser-atlas(Chrome 디버그 포트 9230)로 공식 배포처의 메타데이터·라이선스 원문을 열어 확인했다.
+
+| 쓰는 곳 | 글꼴 | 라이선스 | 확인한 공식 출처 | 배포 파일 |
+|---|---|---|---|---|
+| 제목·질문·서비스 이름·로딩 글 | **Jua** (주아, 우아한형제들 BM 주아) 400 | **SIL Open Font License 1.1** — 상업 이용·웹 배포 가능, 글꼴만 따로 파는 것은 금지. 라이선스 원문에 «Reserved Font Name» **없음** | https://github.com/google/fonts/tree/main/ofl/jua — `METADATA.pb`(`license: "OFL"`, `designer: "Woowahan Brothers"`, `copyright: "Copyright 2018 The BM JUA Project Authors"`), `OFL.txt`(«This Font Software is licensed under the SIL Open Font License, Version 1.1») | `public/fonts/jua-400.woff2` (346KB) — 원본 `Jua-Regular.ttf`(2.1MB, google/fonts `ofl/jua`)를 `tools/make-fonts.py` 로 KS X 1001 한글 2,350자 + 자모 + 영문·숫자·문장부호만 남겨 woff2 로. 예약 이름이 없어 줄인 파일도 «Jua» 이름을 그대로 쓴다. 원문 `public/fonts/OFL-Jua.txt` |
+| 본문·버튼·선택지 | **Pretendard** 1.3.9 Medium(500)·Bold(700) | **SIL Open Font License 1.1**, «with Reserved Font Name Pretendard» | https://github.com/orioncactus/pretendard — `LICENSE` 원문, GitHub API `releases/latest` = v1.3.9 | `public/fonts/Pretendard-Medium.subset.woff2` (262KB), `Pretendard-Bold.subset.woff2` (264KB) — 예약 이름이 있으므로 **직접 줄이거나 고치지 않고** 공식 배포본(npm `pretendard@1.3.9` `dist/web/static/woff2-subset/`, KS X 1001 한글 subset)을 그대로 복사. 원문 `public/fonts/OFL-Pretendard.txt` |
+
+- 굵기는 필요한 것만: Jua 400 하나, Pretendard 500·700 둘. CSS `@font-face` 에서 400~500 → Medium, 600~800 → Bold 파일로 묶고 `font-synthesis: none`.
+- CDN 을 쓰지 않아 외부 요청이 없다. 2,350자에 없는 드문 한글은 다음 글꼴(시스템 글꼴)로 그려진다.
+- Google Fonts 화면(fonts.google.com/specimen/Jua)은 이번에 열리지 않아(시간 초과) 같은 저장소의 원본 메타데이터로 확인했다.
 
 ## 4-1. 서비스 이름 «골라티콘» 겹침 확인 (2026-12-12)
 
