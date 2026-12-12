@@ -314,23 +314,30 @@ function renderBase() {
   const st = $('#baseStage');
   st.innerHTML = '';
   const img = new Image(); img.src = S.base; img.alt = '만든 기준 캐릭터'; st.appendChild(img);
-  // 무엇이 반영됐는지
+  // 무엇이 반영됐는지: 그림 아래 작은 글 한 줄 + «무엇이 반영됐나요?» 를 누르면 자세히
   const p = surveyToPrompt(S.a);
   const demo = !S.mode || S.mode.demo;
   const lines = [];
+  let short;
   if (demo) {
     const got = S.applied.length ? S.applied : p.summary.filter((x) => /^(종류|색|꾸미기)/.test(x));
+    short = `데모 모드 · ${got.map((x) => x.replace(/\s*\(.*\)$/, '')).join(' · ')}${S.usedRef ? ' · 그림 참고' : ''}`;
+    if (S.a.speciesText) short += ` · «${S.a.speciesText}»${josa(S.a.speciesText)} 비슷한 동물로`;
     lines.push(`<b>그림에 반영</b> ${esc(got.join(' · '))}`);
     if (S.a.speciesText) lines.push(`<b>직접 쓴 종류</b> «${esc(S.a.speciesText)}»${josa(S.a.speciesText)} 데모가 그릴 줄 몰라 비슷한 동물로 대신했어요 (실제 AI 모드에서 반영)`);
     if (S.usedRef) lines.push(`<b>그림 참고</b> 데모는 그림에서 색·비율만 읽어요 (모양·포즈는 실제 AI 모드에서)`);
     else if (/거의 비어/.test(S.baseNote)) lines.push(esc(S.baseNote));
     lines.push(`<b>성격·쓰는 곳</b> 데모에서는 표정 추천과 말투 문구에만 반영해요 (실제 AI 모드는 얼굴·분위기에도 반영)`);
   } else {
+    short = `AI 생성 · ${p.summary.slice(0, 2).join(' · ')}${S.usedRef ? ' · 그림 참고' : ''}`;
     lines.push(`<b>AI 에 전달</b> ${esc(p.summary.join(' · '))}${S.usedRef ? ' · 그림 참고' : ''}`);
     if (S.baseNote) lines.push(esc(S.baseNote));
   }
   for (const n of S.revNotes) lines.push(`<b>고친 것</b> ${esc(n.replace(/^데모 모드에서 반영:\s*/, ''))}`);
-  $('#applied').innerHTML = `<p class="mode-tag">${demo ? '데모 모드' : 'AI 생성'}</p>` + lines.map((l) => `<p>${l}</p>`).join('');
+  const box = $('#applied');
+  const wasOpen = !!box.querySelector('details[open]');
+  box.innerHTML = `<p class="line">${esc(short)}${S.revNotes.length ? ` · 고친 것 ${S.revNotes.length}번` : ''}</p>`
+    + `<details class="more"${wasOpen ? ' open' : ''}><summary>무엇이 반영됐나요?</summary>${lines.map((l) => `<p>${l}</p>`).join('')}</details>`;
 }
 function toggleRevise(on) {
   $('#reviseBox').hidden = !on;

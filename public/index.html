@@ -182,15 +182,12 @@
       <h1 id="q9" class="q" tabindex="-1">표정 3개가 나왔어요</h1>
       <p class="sub">움직이는 이모티콘에 쓸 <b>2장</b>을 눌러 고르세요.</p>
       <div class="poses" id="poses"></div>
-      <details class="settings">
-        <summary>움직임 설정</summary>
-        <div class="setrow">
-          <label class="check"><input type="checkbox" id="optBounce" checked><span>통통 튀기</span></label>
-          <label class="check"><input type="checkbox" id="optTilt" checked><span>살짝 기울이기</span></label>
-          <label class="check"><input type="checkbox" id="optBadge" checked><span>그림에 «AI 생성» 배지</span></label>
-          <label class="sel">속도 <select id="optSpeed"><option value="90">느리게</option><option value="70" selected>보통</option><option value="50">빠르게</option></select></label>
-        </div>
-      </details>
+      <div class="setrow" role="group" aria-label="움직임 설정">
+        <label class="check"><input type="checkbox" id="optBounce" checked><span>통통 튀기</span></label>
+        <label class="check"><input type="checkbox" id="optTilt" checked><span>기울이기</span></label>
+        <label class="check"><input type="checkbox" id="optBadge" checked><span>AI 배지</span></label>
+        <label class="sel">속도 <select id="optSpeed"><option value="90">느리게</option><option value="70" selected>보통</option><option value="50">빠르게</option></select></label>
+      </div>
       <div class="bottom">
         <p class="count" id="pickCount" aria-live="polite"></p>
         <button type="button" class="btn primary" id="btnGif">움직이는 이모티콘 만들기</button>

@@ -68,6 +68,18 @@ const AUDIT = `(() => {
     if (r.right > vw + 1) issues.push('잘림 «' + name(el) + '»');
     if (el.scrollWidth > el.clientWidth + 2 && /hidden|clip/.test(getComputedStyle(el).overflow) && !el.closest('.stage')) issues.push('글자 잘림 «' + name(el) + '»');
   }
+  // 화면을 구획하는 상자가 남았는지: 테두리·그림자·배경색이 있는 «누르지 않는» 덩어리 (누르는 것·그림 카드는 허용)
+  const app = document.querySelector('.app');
+  const acs = getComputedStyle(app);
+  if (parseFloat(acs.borderTopWidth) > 0 || acs.boxShadow !== 'none' || parseFloat(acs.borderTopLeftRadius) > 0) issues.push('바깥 상자 남음 (.app 테두리·그림자·둥근 모서리)');
+  const OK = 'button, a, input, select, summary, label, canvas, img, .stage, .pick, .pick *, .mode, .toast, .swatch-ring, .custom-color,.color *, .progress *, .hop *, .pdot, .opt *';
+  for (const el of document.querySelectorAll('.screen:not([hidden]) *, .bar, .progress')) {
+    if (!vis(el) || el.matches(OK)) continue;
+    const cs = getComputedStyle(el);
+    const boxed = parseFloat(cs.borderTopWidth) > 0 || parseFloat(cs.borderLeftWidth) > 0 || cs.boxShadow !== 'none'
+      || (cs.backgroundColor !== 'rgba(0, 0, 0, 0)' && cs.backgroundColor !== acs.backgroundColor && cs.backgroundColor !== getComputedStyle(document.body).backgroundColor);
+    if (boxed) issues.push('상자 남음 «' + (el.className || el.tagName) + '»');
+  }
   // 헤더·진행 표시·질문·카드가 서로 겹치지 않는지 (같은 화면의 바로 위아래 블록)
   const sec = document.querySelector('.screen:not([hidden])');
   const blocks = [document.querySelector('.bar'), document.querySelector('.progress:not([hidden])'), ...(sec ? sec.children : [])].filter((x) => x && vis(x));
@@ -256,8 +268,13 @@ async function run(kind) {
 
     // 7. 시안
     await waitStep(7);
-    const note = await ev(`document.querySelector('#applied').innerText`);
     await check('07-base');
+    // «무엇이 반영됐나요?» 글자 링크를 눌러 자세한 설명이 펼쳐지는지
+    await tap('#applied summary');
+    if (!(await ev(`document.querySelector('#applied details').open`))) issues.push('[07] «무엇이 반영됐나요?» 가 안 펼쳐짐');
+    const note = await ev(`document.querySelector('#applied').innerText`);
+    await check('07c-applied');
+    await tap('#applied summary'); // 다시 접기
     if (C.revise) {
       await tap('#openRevise');
       await type('#revision', C.revise);
