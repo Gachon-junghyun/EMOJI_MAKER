@@ -1,0 +1,185 @@
+{
+  "date": "2026-12-12",
+  "provider": "gemini",
+  "model": "gemini-nano-banana-3",
+  "modeCheckedByGET": {
+    "id": "gemini",
+    "demo": false
+  },
+  "status": "blocked_billing",
+  "stoppedAt": {
+    "call": 1,
+    "set": "A",
+    "action": "base",
+    "httpStatus": 402,
+    "seconds": 0.33,
+    "message": "Your prepayment credits are depleted. Please go to AI Studio at https://ai.studio/projects to manage your project and billing."
+  },
+  "imageCallsUsed": 1,
+  "imageCallBudget": 20,
+  "cost": {
+    "usd": 0,
+    "basis": "402 응답에는 이미지·사용량 정보 없음. 생성되지 않았으므로 과금 없음으로 봄(추정). 계획했던 12장 예상: 1K 출력 1120토큰 × $30/1M = 장당 약 $0.0336 → 12장 약 $0.40 + 입력 소액 (가격표 단가 추정, docs/SOURCES.md)"
+  },
+  "criteria": {
+    "perSetPass": "4장 중 3장 이상 기준과 같은 캐릭터",
+    "demoSwitchIf": "3세트 중 2세트 이상 불통과, 또는 표정 3장 요청이 60초 초과"
+  },
+  "sets": {
+    "A": {
+      "answers": {
+        "species": "bear",
+        "color": "mint",
+        "persona": "gentle",
+        "use": "friends",
+        "accessories": [
+          "hat"
+        ]
+      },
+      "requestBody": {
+        "action": "base",
+        "taste": "민트색 곰 캐릭터. 성격은 순둥(순하고 느긋해요). 꾸미기: 모자",
+        "situation": "친구 단톡방 리액션용, 편하고 장난스러운 분위기",
+        "styleHint": "Character type: a bear cub. Main body color: mint (#a0e8d6). Personality: gentle and easygoing, soft droopy eyes, relaxed smile — show it in the face and the default pose. Usage: reactions in a group chat with close friends — casual and playful; match this mood. Accessories: a small round hat.",
+        "choices": {
+          "species": "bear",
+          "color": "mint",
+          "accessories": [
+            "hat"
+          ]
+        }
+      },
+      "poseBody": {
+        "action": "pose",
+        "baseImage": "<기준 PNG data URL>",
+        "emotions": [
+          "joy",
+          "sad",
+          "surprise"
+        ]
+      },
+      "generated": 0,
+      "sameCharacter": null,
+      "checks": {
+        "kind": null,
+        "bodyColorDist": null,
+        "accessory": null,
+        "aspectDiffPct": null,
+        "transparent": null
+      },
+      "timing": {
+        "baseSec": null,
+        "pose3Sec": null
+      }
+    },
+    "B": {
+      "answers": {
+        "species": "cat",
+        "color": "pink",
+        "persona": "quirky",
+        "use": "work",
+        "accessories": [
+          "ribbon",
+          "glasses"
+        ]
+      },
+      "requestBody": {
+        "action": "base",
+        "taste": "분홍색 고양이 캐릭터. 성격은 엉뚱(장난기 많고 예측 불가). 꾸미기: 리본, 안경",
+        "situation": "회사 동료와의 대화용, 무난하고 깔끔한 분위기",
+        "styleHint": "Character type: a cat. Main body color: pastel pink (#ffb6cb). Personality: quirky and playful, a little goofy, mischievous grin — show it in the face and the default pose. Usage: messaging coworkers — friendly but neat and professional; match this mood. Accessories: a ribbon bow on the head, round glasses.",
+        "choices": {
+          "species": "cat",
+          "color": "pink",
+          "accessories": [
+            "ribbon",
+            "glasses"
+          ]
+        }
+      },
+      "poseBody": {
+        "action": "pose",
+        "baseImage": "<기준 PNG data URL>",
+        "emotions": [
+          "joy",
+          "sad",
+          "surprise"
+        ]
+      },
+      "generated": 0,
+      "sameCharacter": null,
+      "checks": {
+        "kind": null,
+        "bodyColorDist": null,
+        "accessory": null,
+        "aspectDiffPct": null,
+        "transparent": null
+      },
+      "timing": {
+        "baseSec": null,
+        "pose3Sec": null
+      }
+    },
+    "C": {
+      "answers": {
+        "species": null,
+        "speciesText": "말랑이",
+        "color": "yellow",
+        "persona": "cute",
+        "use": "couple",
+        "accessories": []
+      },
+      "requestBody": {
+        "action": "base",
+        "taste": "노랑색 말랑이 캐릭터. 성격은 귀여움(애교 많고 사랑스러워요)",
+        "situation": "연인과의 대화용, 다정하고 애교 있는 분위기",
+        "styleHint": "Character type (user's own words, may be Korean): \"말랑이\". Main body color: butter yellow (#ffe278). Personality: cute and affectionate, sparkly eyes, sweet smile — show it in the face and the default pose. Usage: chatting with a partner — sweet and affectionate; match this mood. No accessories.",
+        "choices": {
+          "species": null,
+          "color": "yellow",
+          "accessories": []
+        },
+        "reference": "docs/real-test/C_reference.png (data URL 로)"
+      },
+      "poseBody": {
+        "action": "pose",
+        "baseImage": "<기준 PNG data URL>",
+        "emotions": [
+          "joy",
+          "sad",
+          "surprise"
+        ]
+      },
+      "generated": 0,
+      "sameCharacter": null,
+      "checks": {
+        "kind": null,
+        "bodyColorDist": null,
+        "accessory": null,
+        "aspectDiffPct": null,
+        "transparent": null
+      },
+      "timing": {
+        "baseSec": null,
+        "pose3Sec": null
+      }
+    }
+  },
+  "verdict": {
+    "demoSwitch": "권고",
+    "reason": "일관성 기준으로 판정한 것이 아님 — 실제 모드 첫 호출이 결제(402, 선불 크레딧 소진)로 막혀 실제 모드가 지금은 아예 동작하지 않음. 크레딧 충전 전까지 데모 모드로 제출/시연."
+  },
+  "calls": [
+    {
+      "n": 1,
+      "tag": "v1",
+      "set": "A",
+      "action": "base",
+      "status": 402,
+      "ms": 326,
+      "images": 1,
+      "ok": false,
+      "error": "이미지 API 오류 (402): Your prepayment credits are depleted. Please go to AI Studio at https://ai.studio/projects to manage your project and billing. Learn more at https://ai.google.dev/gemini-api/docs/billing#prepay. "
+    }
+  ]
+}

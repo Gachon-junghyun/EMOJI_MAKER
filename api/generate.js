@@ -13,16 +13,35 @@ const MAX_BODY = 12 * 1024 * 1024;
 const MAX_TASTE = 300, MAX_SITUATION = 200, MAX_REVISION = 120, MAX_STYLE_HINT = 600;
 const MAX_REFERENCE = 2 * 1024 * 1024; // 그림 레퍼런스 상한 (브라우저에서 최대 1024px PNG 로 줄여 보낸다)
 
-// 실제 AI 모드 비용 보호: IP 당 시간당 호출 수 제한 (메모리 기반, 서버리스에서는 인스턴스별 근사치)
-const LIMIT_PER_HOUR = Number(process.env.RATE_LIMIT_PER_HOUR || 40);
-const hits = new Map();
-function allow(ip, cost) {
-  const now = Date.now();
-  const arr = (hits.get(ip) || []).filter((t) => now - t < 3600e3);
-  if (arr.length + cost > LIMIT_PER_HOUR) { hits.set(ip, arr); return false; }
-  for (let i = 0; i < cost; i++) arr.push(now);
-  hits.set(ip, arr);
-  return true;
+// 실제 AI 모드 비용 보호: 하루(한국 시간 자정 기준) 이미지 생성 장 수 제한.
+//   IP 하나당 RATE_LIMIT_PER_IP_DAY(기본 15), 서버 전체 RATE_LIMIT_GLOBAL_DAY(기본 200).
+//   base·revise 는 1장, pose 는 고른 표정 수만큼 센다. 공급자 호출이 실패한 장은 돌려준다(과금되지 않으므로).
+//   메모리 카운터라 서버를 다시 켜면 0 이 되고, 서버리스에서는 인스턴스마다 따로 센다 (README «비용 보호» 참고).
+//   RATE_LIMIT_DEMO=1 이면 데모 모드에서도 센다 (화면 시험용).
+const LIMIT_IP = Number(process.env.RATE_LIMIT_PER_IP_DAY || 15);
+const LIMIT_ALL = Number(process.env.RATE_LIMIT_GLOBAL_DAY || 200);
+const LIMIT_IN_DEMO = process.env.RATE_LIMIT_DEMO === '1';
+const quota = { day: '', all: 0, ip: new Map() };
+const today = () => new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10); // KST 날짜
+function take(ip, n) {
+  const d = today();
+  if (quota.day !== d) { quota.day = d; quota.all = 0; quota.ip.clear(); }
+  const mine = quota.ip.get(ip) || 0;
+  if (mine + n > LIMIT_IP) return 'ip';
+  if (quota.all + n > LIMIT_ALL) return 'global';
+  quota.ip.set(ip, mine + n); quota.all += n;
+  return null;
+}
+function giveBack(ip, n) {
+  if (n <= 0) return;
+  quota.ip.set(ip, Math.max(0, (quota.ip.get(ip) || 0) - n)); quota.all = Math.max(0, quota.all - n);
+}
+const LIMIT_MSG = '오늘은 여기까지 만들 수 있어요';
+function limited(res, which) {
+  // 다음 한국 시간 자정까지 남은 초
+  const now = Date.now() + 9 * 3600e3, next = Math.ceil(now / 86400e3) * 86400e3;
+  res.setHeader('Retry-After', String(Math.max(60, Math.round((next - now) / 1000))));
+  return send(res, 429, { error: LIMIT_MSG, limit: which });
 }
 
 function send(res, status, obj) {
@@ -89,24 +108,29 @@ module.exports = async function handler(req, res) {
     const body = await readBody(req);
     const action = body.action;
     const ip = String(req.headers['x-forwarded-for'] || req.socket?.remoteAddress || 'local').split(',')[0].trim();
+    const counting = !mode.demo || LIMIT_IN_DEMO;
 
     if (action === 'base') {
       const taste = clean(body.taste, MAX_TASTE), situation = clean(body.situation, MAX_SITUATION);
       const reference = referenceFromDataUrl(body.reference);
       // 그림을 넣었으면 글은 비어 있어도 된다
       if (taste.length < 2 && !reference) return send(res, 400, { error: '캐릭터 취향을 한 줄 이상 적거나 그림을 넣어 주세요' });
-      if (!mode.demo && !allow(ip, 1)) return send(res, 429, { error: '잠시 후 다시 시도해 주세요 (시간당 호출 한도)' });
       const styleHint = clean(body.styleHint, MAX_STYLE_HINT), choices = cleanChoices(body.choices);
-      const r = await provider.createBase({ taste, situation, reference, styleHint, choices });
-      return send(res, 200, { mode, images: [{ id: 'base', label: '기준 캐릭터', dataUrl: toDataUrl(r.png) }], note: r.note, applied: r.applied, reference: r.reference });
+      const over = counting && take(ip, 1);
+      if (over) return limited(res, over);
+      let r;
+      try { r = await provider.createBase({ taste, situation, reference, styleHint, choices }); } catch (e) { if (counting) giveBack(ip, 1); throw e; }
+      return send(res, 200, { mode, images: [{ id: 'base', label: '기준 캐릭터', dataUrl: toDataUrl(r.png), usage: r.usage || undefined }], note: r.note, applied: r.applied, reference: r.reference });
     }
 
     if (action === 'revise') {
       const revision = clean(body.revision, MAX_REVISION);
       if (revision.length < 2) return send(res, 400, { error: '고칠 점을 한 줄로 적어 주세요' });
       const basePng = pngFromDataUrl(body.baseImage);
-      if (!mode.demo && !allow(ip, 1)) return send(res, 429, { error: '잠시 후 다시 시도해 주세요 (시간당 호출 한도)' });
-      const r = await provider.revise({ basePng, revision });
+      const over = counting && take(ip, 1);
+      if (over) return limited(res, over);
+      let r;
+      try { r = await provider.revise({ basePng, revision }); } catch (e) { if (counting) giveBack(ip, 1); throw e; }
       return send(res, 200, { mode, images: [{ id: 'base', label: '기준 캐릭터', dataUrl: toDataUrl(r.png) }], note: r.note });
     }
 
@@ -114,15 +138,17 @@ module.exports = async function handler(req, res) {
       const basePng = pngFromDataUrl(body.baseImage);
       const list = (Array.isArray(body.emotions) ? body.emotions : []).slice(0, 3).map((e) => clean(e, 40)).filter(Boolean);
       if (!list.length) return send(res, 400, { error: '감정·포즈를 골라 주세요' });
-      if (!mode.demo && !allow(ip, list.length)) return send(res, 429, { error: '잠시 후 다시 시도해 주세요 (시간당 호출 한도)' });
+      const over = counting && take(ip, list.length);
+      if (over) return limited(res, over);
       // 세 장 모두 "같은 기준 그림"을 참조로 넣어 병렬 생성 → 서로 닮게
       const results = await Promise.allSettled(list.map((emotion) =>
         provider.pose({ basePng, emotion: EMOTIONS[emotion] ? emotion : 'custom', customText: emotion })));
+      if (counting) giveBack(ip, results.filter((r) => r.status === 'rejected').length);
       const images = results.map((r, i) => {
         const id = list[i];
         const label = EMOTIONS[id] ? EMOTIONS[id].ko : id;
         return r.status === 'fulfilled'
-          ? { id, label, dataUrl: toDataUrl(r.value.png) }
+          ? { id, label, dataUrl: toDataUrl(r.value.png), usage: r.value.usage || undefined }
           : { id, label, error: r.reason.message };
       });
       return send(res, 200, { mode, images });

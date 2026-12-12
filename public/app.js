@@ -13,7 +13,7 @@ const REDUCED = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const LAST = 10;
 
 const S = {
-  step: 0, busy: false, mode: null, emoList: [],
+  step: 0, busy: false, limited: false, mode: null, emoList: [],
   a: { species: null, speciesText: '', color: null, persona: null, use: null, accessories: [], accNone: false, accDone: false },
   refView: null,             // 6단계 안에서: null(고르기) | 'draw' | 'upload'
   base: null, baseSig: null, baseNote: '', applied: [], revNotes: [], usedRef: null,
@@ -29,9 +29,31 @@ function toast(msg, ms = 3500) {
 async function api(body) {
   const r = await fetch('/api/generate', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
   const j = await r.json().catch(() => ({ error: `서버 오류 (${r.status})` }));
-  if (!r.ok) throw new Error(j.error || `서버 오류 (${r.status})`);
+  if (!r.ok) throw Object.assign(new Error(j.error || `서버 오류 (${r.status})`), { status: r.status });
   return j;
 }
+
+// ---------- 하루 한도 (서버 429) ----------
+// 안내는 회색 설명 글이 아니라 «만들기» 버튼 자리에 쓴다: 만드는 버튼들의 글이 바뀌고 눌러도 아무 일도 없다.
+const GEN_BUTTONS = ['#useDraw', '#useUpload', '#btnRevise', '#btnPoses', '#refChoose [data-ref="skip"] .t'];
+const LIMIT_TEXT = '오늘은 여기까지 만들 수 있어요';
+function hitLimit(e) {
+  if (e.status !== 429) return false;
+  S.limited = true;
+  renderLimit();
+  return true;
+}
+function renderLimit() {
+  if (!S.limited) return;
+  for (const sel of GEN_BUTTONS) {
+    const el = $(sel); if (!el) continue;
+    el.textContent = LIMIT_TEXT;
+    (el.closest('button') || el).setAttribute('aria-disabled', 'true');
+  }
+  $$('#poses .pose > .btn.small').forEach((b) => { b.textContent = LIMIT_TEXT; b.setAttribute('aria-disabled', 'true'); });
+}
+// 실제 모드 비용 보호: 만드는 중이거나(중복 클릭·Enter 반복) 한도에 걸렸으면 새 요청을 보내지 않는다
+const blocked = () => S.busy || S.limited;
 async function saveForCheck(name, blobOrUrl) {
   if (!SAVE) return;
   const blob = typeof blobOrUrl === 'string' ? await (await fetch(blobOrUrl)).blob() : blobOrUrl;
@@ -277,6 +299,7 @@ $('#useUpload').addEventListener('click', () => {
 
 // ---------- 7. 캐릭터 시안 ----------
 async function makeBase(ref) {
+  if (blocked()) return;
   const p = surveyToPrompt(S.a);
   const sig = hash(JSON.stringify([p.taste, p.situation, p.styleHint, ref ? hash(ref.dataUrl) : '']));
   if (S.base && S.baseSig === sig) return go(7); // 같은 답·같은 그림이면 다시 만들지 않는다 (뒤로 왔다가 그대로 넘어간 경우)
@@ -290,7 +313,7 @@ async function makeBase(ref) {
       await saveForCheck('base.png', j.images[0].dataUrl);
     }
     loading(false); go(7);
-  } catch (e) { loading(false); toast(e.message); }
+  } catch (e) { loading(false); if (!hitLimit(e)) toast(e.message); }
 }
 function setBase(dataUrl, j) {
   S.base = dataUrl; S.baseNote = j.note || ''; S.applied = j.applied || []; S.revNotes = [];
@@ -310,6 +333,7 @@ function toggleRevise(on) {
 $('#openRevise').addEventListener('click', () => toggleRevise(true));
 $('#likeBase').addEventListener('click', () => go(8));
 async function revise() {
+  if (blocked()) return;
   const revision = $('#revision').value.trim();
   if (revision.length < 2) return toast('고칠 점을 한 줄로 적어 주세요. 예: 눈을 더 크게');
   loading(true, '고치는 중…');
@@ -322,7 +346,7 @@ async function revise() {
     $('#revision').value = '';
     toggleRevise(false); renderBase();
     toast('고쳐서 다시 뽑았어요');
-  } catch (e) { toast(e.message); } finally { loading(false); }
+  } catch (e) { if (!hitLimit(e)) toast(e.message); } finally { loading(false); }
 }
 $('#btnRevise').addEventListener('click', revise);
 $('#revision').addEventListener('keydown', (e) => { if (e.key === 'Enter') revise(); });
@@ -347,8 +371,10 @@ function renderEmotions() {
   const n = S.emotions.length;
   $('#btnPoses').textContent = n === 3 ? '표정 3개 만들기' : `${3 - n}개 더 골라 주세요`;
   $('#btnPoses').setAttribute('aria-disabled', String(n !== 3));
+  renderLimit();
 }
 $('#btnPoses').addEventListener('click', async () => {
+  if (blocked()) return;
   if (S.emotions.length !== 3) return toast('표정을 정확히 3개 골라 주세요.');
   const sig = hash(S.base) + S.emotions.join(',');
   if (S.posesSig === sig && S.poses.some((p) => p.dataUrl)) return go(9);
@@ -360,7 +386,7 @@ $('#btnPoses').addEventListener('click', async () => {
     loading(false);
     if (!S.poses.some((p) => p.dataUrl)) return toast('표정을 만들지 못했어요. 잠시 후 다시 눌러 주세요.');
     go(9);
-  } catch (e) { loading(false); toast(e.message); }
+  } catch (e) { loading(false); if (!hitLimit(e)) toast(e.message); }
 });
 
 // ---------- 9. 표정 결과 · GIF ----------
@@ -394,14 +420,16 @@ function renderPoses() {
   const n = S.selected.length;
   $('#btnGif').textContent = n === 2 ? '움직이는 이모티콘 만들기' : `${2 - n}장 더 골라 주세요`;
   $('#btnGif').setAttribute('aria-disabled', String(n !== 2));
+  renderLimit();
 }
 async function redoPose(i) {
+  if (blocked()) return;
   loading(true, `«${S.poses[i].label}» 다시 만드는 중…`);
   try {
     const j = await api({ action: 'pose', baseImage: S.base, emotions: [S.poses[i].id] });
     S.poses[i] = j.images[0]; S.gif = null;
     if (!S.poses[i].dataUrl) S.selected = S.selected.filter((x) => x !== i);
-  } catch (e) { toast(e.message); } finally { loading(false); renderPoses(); }
+  } catch (e) { if (!hitLimit(e)) toast(e.message); } finally { loading(false); renderPoses(); }
 }
 $('#btnGif').addEventListener('click', async () => {
   if (S.selected.length !== 2) return toast('움직이는 이모티콘에 쓸 그림 2장을 눌러 골라 주세요.');
