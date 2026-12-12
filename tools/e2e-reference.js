@@ -300,7 +300,7 @@ async function run(kind) {
     // 6. 꾸미기
     await waitStep(6);
     if (C.acc.length) { for (const a of C.acc) await tap(`#optAcc [data-id="${a}"]`); await check('06-acc'); await tap('#accNext'); }
-    else { await check('06-acc'); await tap('#optAcc [data-id="none"]'); }
+    else { await check('06-acc'); await tap('#optAcc [data-id="none"]'); await tap('#accNext'); } // «없음»도 «다음»을 눌러야 넘어간다
 
     // 7. 그림
     await waitStep(7); await check('07-ref');
@@ -521,7 +521,8 @@ async function run(kind) {
       capEdit.gif = gi.red;
       console.log(`GIF 첫 프레임 빨간 글자: ${gi.red.n}px · 가운데 (${(gi.red.cx * 360).toFixed(0)}, ${(gi.red.cy * 360).toFixed(0)}) / 360 · 옮긴 자리 (${(movedAt.x * 360).toFixed(0)}, ${(movedAt.y * 360).toFixed(0)}) · 거리 ${(d * 360).toFixed(1)}px · 높이 ${gi.red.hpx}px · 남색 띠 글자 ${gi.ink}px`);
       if (gi.red.n < 300 || d > 0.05) issues.push(`[11] GIF 글자가 옮긴 자리·색이 아님: ${JSON.stringify(gi.red)}`);
-      if (gi.ink) issues.push(`[11] 글자색을 빨강으로 바꿨는데 위쪽 띠에 남색 글자: ${gi.ink}px`);
+      // 글자를 아래쪽으로 옮기면 캐릭터가 글자를 피해 위로 간다(motion.js capAvoid) → 그때 위쪽 띠의 진한 색은 캐릭터 외곽선이라 안 센다
+      if (gi.ink && movedAt.y < 0.5) issues.push(`[11] 글자색을 빨강으로 바꿨는데 위쪽 띠에 남색 글자: ${gi.ink}px`);
     } else if (wantCap && gi.ink < 28) issues.push(`[11] GIF 글자가 너무 작거나 없음: ${gi.ink}px`);
     if (!wantCap && gi.capPx !== 0) issues.push(`[11] «글자 없이»인데 GIF 에 글자를 그림: ${gi.capPx}px`);
     await check('11-motion');
@@ -667,7 +668,23 @@ function dominantOpaque(file) {
         const dist = red.n ? Math.hypot(red.cx - at.x, red.cy - at.y) * d.w : Infinity;
         const navy = inkRows(d.rgba, d.w, d.h, Math.round(d.h * 0.25));
         console.log(`  ${f.padEnd(28)} «${want}» 빨간 글자 ${red.n}px · 가운데 (${(red.cx * d.w).toFixed(0)}, ${(red.cy * d.h).toFixed(0)}) · 원한 자리 (${(at.x * d.w).toFixed(0)}, ${(at.y * d.h).toFixed(0)}) · 거리 ${dist.toFixed(1)}px · 높이 ${red.hpx}px · 띠 남색 ${navy}px`);
-        if (red.n < 500 || dist > d.w * 0.05 || red.hpx < 66 || (k < 2 && navy)) { console.log('    NG 글자 위치·크기·색이 다름'); bad++; }
+        // 글자가 아래쪽이면: 위쪽 띠 진한 색은 캐릭터 외곽선 → 대신 캐릭터가 위(머리 8% 안)로 가서 글자 자리(tEXt Caption-Box)와 안 겹치는지
+        const low = at.y >= 0.5;
+        let avoidOk = true;
+        if (low) {
+          const cb = (readText(fs.readFileSync(path.join(dir, f)))['Caption-Box'] || '').split(',').map(Number);
+          let y0 = d.h, y1 = -1, over = 0;
+          for (let y = 0; y < d.h; y++) for (let x = 0; x < d.w; x++) {
+            if (d.rgba[(y * d.w + x) * 4 + 3] < 16) continue;
+            const inCap = x >= cb[0] * d.w && x <= cb[2] * d.w && y >= cb[1] * d.h && y <= cb[3] * d.h;
+            if (!inCap) { y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
+          }
+          // 캐릭터 맨 아래 줄이 글자 자리 위쪽보다 위인지 (글자 자리 안 픽셀은 글자라 뺐다)
+          over = Math.max(0, y1 - cb[1] * d.h);
+          avoidOk = y0 / d.h < 0.08 && over <= 2;
+          console.log(`    글자가 아래 → 캐릭터 위로: 머리 ${(y0 / d.h * 100).toFixed(1)}% · 발밑 ${(y1 / d.h * 100).toFixed(1)}% · 글자 위쪽 ${(cb[1] * 100).toFixed(1)}%`);
+        }
+        if (red.n < 500 || dist > d.w * 0.05 || red.hpx < 66 || (k < 2 && navy && !low) || !avoidOk) { console.log('    NG 글자 위치·크기·색이 다름'); bad++; }
       } else if (want) {
         const ink = inkRows(d.rgba, d.w, d.h, Math.round(d.h * 0.25));
         console.log(`  ${f.padEnd(28)} 글자 «${want}» 높이 ${ink}px / ${d.w}`);

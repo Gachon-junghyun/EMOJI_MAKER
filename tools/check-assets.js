@@ -36,8 +36,11 @@ function checkPNG(file) {
   const cxp = ((x0 + x1) / 2 / w * 100).toFixed(1), cyp = ((y0 + y1) / 2 / h * 100).toFixed(1);
   if (cb) {
     // 글자를 얹으면 캐릭터를 줄여 아래로 내린다(motion.js composeStill: 가로 가운데, 발밑 95%) → 그 자리인지 본다
-    const foot = ((y1 + 1) / h * 100).toFixed(1);
-    ok(Math.abs(cxp - 50) < 10 && Math.abs(foot - 95) < 3, `캐릭터 자리 (가로 가운데 ${cxp}%, 발밑 ${foot}%) · 경계 ${x1 - x0 + 1}x${y1 - y0 + 1} · 글자 자리 (${cb.map((v) => Math.round(v * 100)).join(',')})% 뺌`);
+    // 글자를 아래쪽으로 옮겼으면 캐릭터가 글자를 피해 위로 간다(머리 5%) — 그때는 위에 붙었는지 본다
+    const foot = ((y1 + 1) / h * 100).toFixed(1), top = (y0 / h * 100).toFixed(1);
+    const capLow = (cb[1] + cb[3]) / 2 >= 0.5;
+    ok(Math.abs(cxp - 50) < 10 && (capLow ? Math.abs(top - 5) < 3 : Math.abs(foot - 95) < 3),
+      `캐릭터 자리 (가로 가운데 ${cxp}%, ${capLow ? `글자가 아래라 위에 · 머리 ${top}%` : `발밑 ${foot}%`}) · 경계 ${x1 - x0 + 1}x${y1 - y0 + 1} · 글자 자리 (${cb.map((v) => Math.round(v * 100)).join(',')})% 뺌`);
   } else ok(Math.abs(cxp - 50) < 10 && Math.abs(cyp - 50) < 12, `캐릭터 중심 (${cxp}%, ${cyp}%) · 경계 ${x1 - x0 + 1}x${y1 - y0 + 1}`);
   ok(/AI-generated/i.test(t.Comment || ''), `AI 생성 표시(tEXt Comment): "${(t.Comment || '').slice(0, 40)}"`);
 }

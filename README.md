@@ -43,7 +43,7 @@
 - **언제 저장하나**: 종류를 고르고 2단계로 넘어갈 때 번호가 생기고, 그 뒤 단계를 넘어갈 때마다 + 한 줄 고치기·다시 뽑기·고개 갸웃·글자 옮기기 «다 됐어요» 뒤 + 창을 닫을 때. 저장하는 것: 설문 답(종류·색·그림체·그림체 자세히·성격·쓰는 곳/기타 상황·꾸미기), 그림 레퍼런스, 기준 캐릭터, 표정 3장, 글자(내용·위치·크기·색), 움직임 설정(움직임·그림 번호·속도·AI 배지), 짝꿍(고른 것·기준·표정 3장), 고개 갸웃 원화. **GIF 는 저장하지 않고** 불러올 때 표정 그림·설정으로 브라우저가 다시 만든다(AI 호출 없음).
 - **두 곳에 저장**:
   - 이 브라우저(IndexedDB `my-emoticon`, `public/store.js`) — 시작 화면 «내 이모티콘»이 바로 뜨게. 그림은 장마다 따로.
-  - 서버 저장소(Upstash Redis, `api/project.js`) — **환경변수가 있을 때만**. 다른 기기·브라우저에서 번호로 찾는다. 키 `proj:<번호>:meta`(설문 답·글자·움직임·짝꿍·단계·시각 JSON, 그림 없음, 64KB 이하) · `proj:<번호>:img:<이름>`(PNG data URL, 이름 10가지: ref·base·pose0~2·tilt·pbase·ppose0~2, 장당 1MB·레퍼런스 2MB 이하). 모두 **30일 만료, 저장할 때마다 다시 30일**. 바뀐 그림만 한 장씩 올리고 그다음 meta(meta 에 없는 그림은 서버가 지운다).
+  - 서버 저장소(Upstash Redis, `api/project.js`) — **환경변수가 있을 때만**. 다른 기기·브라우저에서 번호로 찾는다. 키 `proj:<번호>:meta`(설문 답·글자·움직임·짝꿍·단계·시각 JSON, 그림 없음, 64KB 이하) · `proj:<번호>:img:<이름>`(PNG data URL, 이름 40가지: ref·base·pose0~2·tilt·pbase·ppose0~2 + 이전 버전 vb0~4·vp{0~2}_{0~4}, 장당 1MB·레퍼런스 2MB 이하). 모두 **30일 만료, 저장할 때마다 다시 30일**. 바뀐 그림만 한 장씩 올리고 그다음 meta(meta 에 없는 그림은 서버가 지운다).
   - 저장소 환경변수가 없으면(지금 배포·로컬) 자동으로 «이 브라우저 저장만»: 찾기 버튼 글자가 «이 브라우저에서 찾기»가 되고 같은 브라우저 안에서만 찾는다(따로 안내 글은 없음).
 - **시작 화면**: 저장된 게 있으면 예시 그림 대신 «내 이모티콘» 큰 카드(기준 캐릭터 그림 — 아직 없으면 고른 색 네모에 종류 이름, 번호, 날짜, 최근 것부터) + «번호로 찾기» 칸, 시작 버튼은 «새로 만들기». 이 브라우저에서 만든 적이 있으면 동의 체크가 미리 되어 있다. 번호는 소문자·하이픈 없이 적어도 `K7P-2QX` 꼴로 바뀐다. 못 찾으면 버튼 글자가 «못 찾았어요 · 번호를 확인해 주세요».
 - **어디부터 고칠까요?**(20): 카드·번호로 찾기·완성 화면 «고치기»에서. 맨 위 «이어서 하기 — ○○부터»(마지막에 있던 단계), 그 아래 지금까지 간 단계(종류·색·그림체·그림체 자세히·성격·쓰는 곳·꾸미기·그림으로 알려 주기·캐릭터 시안·표정·글자·움직임·완성 화면·짝꿍)를 큰 선택지로. 둘째 줄 글자:
@@ -62,6 +62,21 @@
 - 모든 저장은 **30일 뒤 만료**(고칠 때마다 다시 30일).
 - npm 설치 없음 — REST API 를 `fetch` 로 부른다(`lib/kv.js`, 명령은 `/pipeline` 하나로).
 - 로컬에서 저장소까지 시험: `node tools/fake-upstash.js` (메모리에만 두는 가짜) + `KV_REST_API_URL=http://127.0.0.1:8079 KV_REST_API_TOKEN=test-token node server.js`. 자세한 것 → [docs/HUMAN_TODO.md](docs/HUMAN_TODO.md) 6.
+
+## 사용자 시험 뒤 고친 것 (2026-12-12 밤)
+
+| 글자와 안 맞는 표정 | 이전 버전 비교 | 한 번에 저장 · 카톡으로 보내기 | 꾸밈 «없음» 뒤 다음 | 글자를 아래로 옮겨도 캐릭터가 다 보임 |
+|---|---|---|---|---|
+| ![글자-표정](docs/screens/fix-phone-01a-mismatch.png) | ![비교](docs/screens/fix-phone-02b-compare.png) | ![완성](docs/screens/fix-phone-03a-done.png) | ![꾸밈](docs/screens/fix-phone-05a-acc-none.png) | ![글자 아래](docs/screens/fix-phone-06-caption-low.png) |
+
+1. **글자–표정 맞추기** (10단계): 글이 지금 표정과 안 맞으면(작은 단어 사전 `public/survey.js` `MOODS` — 웃음·슬픔·짜증·놀람·졸림·고마움·사랑·싫음, 예: «출근 싫어» → 짜증) 그 카드 버튼이 «이 말에 맞게 표정 다시 그리기»(진한 버튼)로 바뀐다. 다른 카드에도 «표정 다시 그리기». 실제 AI: 새 action `say` — 기준 캐릭터를 레퍼런스로, 그 말을 하는 표정·몸짓 1장(`lib/prompts.js` `sayPrompt`, 글자는 그리지 말라고 함, 하루 한도 1장, 글 20자 이하). 데모: 짐작한 감정의 데모 얼굴. 추천 문구 176개가 모두 제 표정과 맞는지 `tools/mood-check.js` 로 확인.
+2. **버전 보관**: 시안 고치기·다시 만들기, 표정 다시 뽑기·다시 그리기 전 그림을 **최대 5개**까지 남겨 이모티콘 번호와 함께 저장. 시안 화면·표정 카드의 «이전 버전» → 비교 화면(21, 왼쪽 이전 · 오른쪽 지금, 앞뒤 넘기기) → «이걸로 되돌리기». 시안을 되돌리면 «표정도 다시 만들까요?» → «네, 표정도 다시 만들기» / «아니요, 표정은 그대로 두기».
+3. **완성 화면**: 맨 위 큰 «한 번에 저장»(PNG·GIF 전부 + 짝꿍까지 zip 하나, 브라우저에서 바로 만드는 무압축 zip `public/zip.js`, 파일 이름 규칙은 그대로) · «카톡으로 보내기»(`navigator.share` 로 GIF+PNG 파일 공유, 못 쓰는 브라우저에서는 버튼을 숨김). 낱개 저장 버튼은 «하나씩 저장» 글자를 눌러야 펼쳐진다.
+4. **보관함**: 다시 검증하다 찾은 것 — 글을 고치고 곧바로 새로 고침하면 마지막 글이 빠졌다(창 닫을 때 IndexedDB 저장이 끝나기 전에 꺼짐). 창을 닫을 때 바뀐 내용을 localStorage 에 잠깐 적어 두고 다음에 열 때 옮겨 담도록 고침.
+5. **꾸밈 단계**: «없음»은 다른 것과 같이 못 고르지만 저절로 넘어가지 않고 «다음»을 눌러야 넘어간다. «방금 선택 되돌리기» 버튼. 표정 고르기(9단계)에도 같은 되돌리기.
+6. **글자 옮기기에서 캐릭터가 잘려 보이던 것**: 그림이 실제로 잘린 게 아니라 크고 흰 테두리 글자가 아래로 옮겨지며 캐릭터 몸 가장자리를 덮어 잘린 것처럼 보였다. 글자가 아래쪽 반에 있으면 캐릭터를 위에 붙이고, 겹치면 캐릭터를 조금 줄인다(`public/motion.js` `capAvoid`, PNG·GIF 둘 다).
+
+검증(데모 모드 · 가짜 저장소 · 실제 AI·DB 호출 없음): `node tools/e2e-feedback.js`(폰·데스크톱 각 47/47, zip 풀어 파일 수·이름·`tools/check-assets.js` 검사, 가짜 `navigator.share` 로 받은 파일 확인, 새로 고침·새 창에서 번호로 불러오기) · `tools/e2e-reference.js` 4가지 경우 · `tools/e2e-project.js`(서버 저장 44/44, 이 브라우저 저장 29/29) · `tools/limit-check.js` 8/8 · `tools/style-prompt-check.js` · `tools/mood-check.js`. 캡처 `docs/screens/fix-{phone,desktop}-*.png`.
 
 ## 서비스 그림 (2026-12-12 밤)
 
@@ -354,7 +369,7 @@ lib/providers.js       공급자 인터페이스: demo / gemini / openai  (creat
 lib/prompts.js         모델에 보낼 지시문 («캐릭터는 그대로, 표정·포즈만 바꿔라», 그림체 문구, 고개 갸웃, 짝꿍 등)
 lib/demo-draw.js       데모 모드 캐릭터 그리기
 lib/png.js             PNG 인코더/디코더 (zlib) + resizePNG (결과 그림 512 로 줄이기)
-public/index.html·app.js·style.css   설문형 단계 화면 (0~14, 한 화면에 질문 하나)
+public/index.html·app.js·style.css   설문형 단계 화면 (0~14, 한 화면에 질문 하나 · 20 어디부터 고칠까요 · 21 이전 버전 비교)
 public/styles.json     그림체 23종 (id·한글 이름·popular·영어 문구) — 브라우저 카드와 서버 프롬프트가 같이 쓰는 한 곳
 public/img/styles/     그림체 견본 23장 (webp 360px, Gemini 로 같은 분홍 고양이를 그림체만 바꿔 뽑은 AI 생성물). 시작 화면 예시도 이 중 3장
 public/survey.js       선택지 + surveyToPrompt(답 → taste·situation·styleHint·choices) + 표정 추천 · 글자 추천(CAPTIONS) · 짝꿍(partnerToPrompt)
@@ -364,6 +379,7 @@ public/refpad.js       그림 레퍼런스: 그림판(마우스·터치) · 파�
 public/store.js        이어서 고치기: IndexedDB(이 브라우저) + /api/project 호출 · 번호 모양(normId)
 public/site.webmanifest·favicon.ico·favicon-32.png·apple-touch-icon.png·icon-192/512.png·og.png·brand-mark.png  서비스 그림 (docs/brand.md)
 public/motion.js       GIF 만들기 (움직임 7가지, 모핑 없음) · 글자 얹기(drawCaption·renderStill) · AI 생성 표시
+public/zip.js          «한 번에 저장» zip 만들기 (무압축, UTF-8 파일 이름, 의존성 없음)
 public/vendor/gifenc.esm.js          GIF 인코더 (MIT)
 tools/check-assets.js  결과물 검사 (투명도·크기·프레임 수·용량·AI 표시)
 tools/e2e-reference.js 0→14 자동 시험 (디버그 포트 Chrome 을 CDP 로 조종, 마우스/터치로 실제 누르기·그리기·파일 올리기, 단계마다 화면 검사·캡처)
@@ -378,6 +394,8 @@ tools/make-brand.py    마스코트(.ref/brand, AI 그림) → 파비콘·앱 �
 tools/og.html·make-og.js  링크 미리보기 og.png 1200×630 (HTML 을 Chrome 9230 으로 캡처, 가운데 안전 영역 검사)
 tools/fake-upstash.js  시험용 가짜 Upstash Redis REST (로컬 메모리, 토큰·10MB 요청 한도 흉내)
 tools/e2e-project.js   저장·이어서 고치기 e2e (새로고침·다른 브라우저 컨텍스트에서 번호로 찾기·지우기·한도·저장 공간 부족)
+tools/e2e-feedback.js  사용자 시험 뒤 고친 것 e2e (꾸밈 없음·되돌리기 · 버전 비교·되돌리기 · 글자-표정 맞추기 · 글자 아래로 · zip·공유 · 새 창 번호)
+tools/mood-check.js    글자 → 감정 짐작 사전 검사 (추천 문구 176개가 제 표정과 맞는지)
 ```
 
 ### 흐름 세부

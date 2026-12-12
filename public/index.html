@@ -159,7 +159,9 @@
       <h1 id="q6" class="q" tabindex="-1">꾸밀 걸 모두 골라요</h1>
       <div class="bottom">
         <div class="opts grid2" id="optAcc" role="group" aria-labelledby="q6"></div>
-        <button type="button" class="btn primary" id="accNext">다음</button>
+        <!-- «없음»도 바로 넘어가지 않는다. 잘못 눌렀으면 «방금 선택 되돌리기»로 바로 전 선택으로 -->
+        <button type="button" class="btn outline" id="accUndo" hidden>방금 선택 되돌리기</button>
+        <button type="button" class="btn primary" id="accNext" aria-disabled="true">꾸밀 걸 골라 주세요</button>
       </div>
     </section>
 
@@ -215,6 +217,7 @@
         </div>
         <button type="button" class="btn primary" id="likeBase">마음에 들어요</button>
         <button type="button" class="btn outline" id="openRevise" aria-expanded="false">한 줄로 고치기</button>
+        <button type="button" class="btn outline" id="baseVers" hidden>이전 버전</button>
         <button type="button" class="btn text restart">처음부터</button>
       </div>
     </section>
@@ -224,6 +227,7 @@
       <h1 id="q9" class="q" tabindex="-1">어떤 표정 3개를 만들까요?</h1>
       <div class="bottom">
         <div class="chips" id="emotions" role="group" aria-labelledby="q9"></div>
+        <button type="button" class="btn outline" id="emoUndo" hidden>방금 선택 되돌리기</button>
         <button type="button" class="btn primary" id="btnPoses">표정 3개 만들기</button>
       </div>
     </section>
@@ -275,12 +279,18 @@
     <section class="screen" data-step="12" aria-labelledby="q12" hidden>
       <h1 id="q12" class="q" tabindex="-1">완성했어요!</h1>
       <button type="button" class="pid pid-done" id="pidDone" hidden></button>
+      <!-- 맨 위: 전부 한 번에 (zip 하나, 짝꿍 것까지) · 폰 공유 창으로 (카카오톡을 고른다). 공유가 안 되는 브라우저는 «카톡으로 보내기»를 숨긴다 -->
+      <div class="saveall">
+        <button type="button" class="btn primary" id="saveAll">한 번에 저장</button>
+        <button type="button" class="btn outline" id="shareKakao" hidden>카톡으로 보내기</button>
+      </div>
       <div class="final">
         <div class="stage checker big" id="gifStage"></div>
         <div class="thumbs" id="thumbs"></div>
       </div>
       <div class="bottom">
-        <div class="downloads" id="downloads"></div>
+        <button type="button" class="btn text fold" id="eachToggle" aria-expanded="false" aria-controls="downloads">하나씩 저장<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M6 9l6 6 6-6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+        <div class="downloads" id="downloads" hidden></div>
         <button type="button" class="btn outline" id="openPartner">짝꿍도 만들기</button>
         <button type="button" class="btn outline" id="openEdit">고치기</button>
         <button type="button" class="btn text restart">처음부터 다시 만들기</button>
@@ -301,11 +311,18 @@
     <!-- 14. 짝꿍 완성: 둘이 나란히, 각각 저장 -->
     <section class="screen" data-step="14" aria-labelledby="q14" hidden>
       <h1 id="q14" class="q" tabindex="-1">짝꿍도 나왔어요!</h1>
+      <div class="saveall">
+        <button type="button" class="btn primary" id="saveAll14">한 번에 저장</button>
+        <button type="button" class="btn outline" id="shareKakao14" hidden>카톡으로 보내기</button>
+      </div>
       <div class="pair" id="pairStage"></div>
-      <h2 class="group-t" id="dlMeT">내 캐릭터</h2>
-      <div class="downloads" id="dlMe" role="group" aria-labelledby="dlMeT"></div>
-      <h2 class="group-t more" id="dlPartnerT">짝꿍</h2>
-      <div class="downloads" id="dlPartner" role="group" aria-labelledby="dlPartnerT"></div>
+      <button type="button" class="btn text fold" id="eachToggle14" aria-expanded="false" aria-controls="eachList14">하나씩 저장<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M6 9l6 6 6-6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+      <div class="eachlist" id="eachList14" hidden>
+        <h2 class="group-t" id="dlMeT">내 캐릭터</h2>
+        <div class="downloads" id="dlMe" role="group" aria-labelledby="dlMeT"></div>
+        <h2 class="group-t more" id="dlPartnerT">짝꿍</h2>
+        <div class="downloads" id="dlPartner" role="group" aria-labelledby="dlPartnerT"></div>
+      </div>
       <div class="bottom">
         <button type="button" class="btn text restart">처음부터 다시 만들기</button>
       </div>
@@ -316,6 +333,27 @@
       <h1 id="q20" class="q" tabindex="-1">어디부터 고칠까요?</h1>
       <div class="stage checker editthumb" id="editThumb" hidden></div>
       <div class="opts editsteps" id="editSteps" role="group" aria-labelledby="q20"></div>
+    </section>
+
+    <!-- 21. 이전 버전 비교: 왼쪽 이전 · 오른쪽 지금 → «이걸로 되돌리기». 기준을 되돌리면 «표정도 다시 만들까요?»를 버튼으로 -->
+    <section class="screen" data-step="21" aria-labelledby="q21" hidden>
+      <h1 id="q21" class="q" tabindex="-1">고치기 전과 비교해요</h1>
+      <div class="cmp">
+        <figure><span class="stage checker"><img id="cmpOld" alt=""></span><figcaption id="cmpOldT">이전</figcaption></figure>
+        <figure><span class="stage checker"><img id="cmpNow" alt=""></span><figcaption id="cmpNowT">지금</figcaption></figure>
+      </div>
+      <div class="edrow cmpnav" id="cmpNav" hidden>
+        <button type="button" class="btn outline" id="cmpOlder">더 이전</button>
+        <button type="button" class="btn outline" id="cmpNewer">더 최근</button>
+      </div>
+      <div class="bottom" id="cmpAct">
+        <button type="button" class="btn primary" id="cmpRestore">이걸로 되돌리기</button>
+        <button type="button" class="btn outline" id="cmpKeep">지금 그대로 두기</button>
+      </div>
+      <div class="bottom" id="cmpAsk" hidden>
+        <button type="button" class="btn primary" id="cmpRemake">네, 표정도 다시 만들기</button>
+        <button type="button" class="btn outline" id="cmpNoRemake">아니요, 표정은 그대로 두기</button>
+      </div>
     </section>
   </main>
 

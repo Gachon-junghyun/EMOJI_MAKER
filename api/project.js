@@ -15,7 +15,11 @@ const { kvConfig, pipeline } = require('../lib/kv');
 
 const TTL = 30 * 24 * 3600;                 // 30일
 const ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'; // 헷갈리는 0·O·1·I·L 뺌 (31자)
-const IMG_NAMES = ['ref', 'base', 'pose0', 'pose1', 'pose2', 'tilt', 'pbase', 'ppose0', 'ppose1', 'ppose2']; // 그림 장수 상한 = 10
+// 이전 버전(고치기·다시 뽑기 전 그림): 기준 vb0~vb4 · 표정 i 마다 vp<i>_0~vp<i>_4 (최대 5개씩, 0 이 바로 전)
+const VERSIONS = 5;
+const IMG_NAMES = ['ref', 'base', 'pose0', 'pose1', 'pose2', 'tilt', 'pbase', 'ppose0', 'ppose1', 'ppose2',
+  ...Array.from({ length: VERSIONS }, (_, k) => `vb${k}`),
+  ...[0, 1, 2].flatMap((i) => Array.from({ length: VERSIONS }, (_, k) => `vp${i}_${k}`))]; // 그림 장수 상한 = 10 + 5 + 15 = 30
 const MAX_META = 64 * 1024;
 const MAX_IMG = 1024 * 1024, MAX_REF = 2 * 1024 * 1024; // 디코드한 PNG 바이트
 const MAX_BODY = 3 * 1024 * 1024;           // 그림 한 장 요청 (base64 2MB → 약 2.7MB)

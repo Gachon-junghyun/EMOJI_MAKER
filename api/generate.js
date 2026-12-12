@@ -5,6 +5,7 @@
 //               styleHint(선택): 설문 답을 영어 지시로 바꾼 것 · choices(선택): { species, color, accessories } (데모가 그림에 반영)
 //          모든 action 에 styleExtra(선택, 80자)·useText(선택, 60자): 사용자가 직접 적은 그림체 요청·쓰는 곳 (넘으면 400)
 //          모든 action 에 style(선택): public/styles.json 의 id (예: "s12_real"). 모르는 id 는 버린다(예전 프롬프트 그대로).
+//          say: baseImage + text(20자) + emotion(선택) → 그 글을 «말하는» 표정·몸짓 1장 (하루 한도 1장)
 //          tilt: baseImage 를 레퍼런스로 «고개 갸웃» 1장 (실제 AI 만, 하루 한도 1장으로 셈)
 //          partner: baseImage(내 캐릭터) + partnerHint(영어 한 줄) + choices({ species?, color? }) → 짝꿍 기준 1장 (1장으로 셈)
 // 로컬은 server.js 가, 배포 시에는 Vercel 같은 곳이 이 파일을 (req, res) 함수로 그대로 부른다.
@@ -18,6 +19,7 @@ const MAX_BODY = 12 * 1024 * 1024;
 const MAX_TASTE = 300, MAX_SITUATION = 200, MAX_REVISION = 120, MAX_STYLE_HINT = 600, MAX_PARTNER_HINT = 300;
 // 사용자가 직접 적는 한 줄 (브라우저 public/survey.js 와 같은 상한). 줄바꿈을 뺀 뒤 넘으면 400 — 잘라서 보내지 않는다.
 const MAX_USE_TEXT = 60, MAX_STYLE_EXTRA = 80;
+const MAX_SAY = 20; // «이 말에 맞게 표정 다시 그리기»의 글 (화면 글 칸은 8자, 넉넉히)
 const MAX_REFERENCE = 2 * 1024 * 1024; // 그림 레퍼런스 상한 (브라우저에서 최대 1024px PNG 로 줄여 보낸다)
 
 // 실제 AI 모드 비용 보호: 하루(한국 시간 자정 기준) 이미지 생성 장 수 제한.
@@ -177,6 +179,20 @@ module.exports = async function handler(req, res) {
       return send(res, 200, { mode, images });
     }
 
+    if (action === 'say') {
+      // «이 말에 맞게 표정 다시 그리기»: 기준 그림 + 사용자가 얹은 글(20자) + (선택) 브라우저가 글로 추정한 감정 → 1장
+      const basePng = pngFromDataUrl(body.baseImage);
+      const text = userLine(body.text, MAX_SAY, '표정에 맞출');
+      if (!text) return send(res, 400, { error: '그림에 얹을 글을 적어 주세요' });
+      const emotion = EMOTIONS[body.emotion] ? body.emotion : null;
+      const over = counting && take(ip, 1);
+      if (over) return limited(res, over);
+      let r;
+      try { r = await provider.say({ basePng, text, emotion, style }); } catch (e) { if (counting) giveBack(ip, 1); throw e; }
+      const id = emotion || 'say';
+      return send(res, 200, { mode, images: [{ id, label: emotion ? EMOTIONS[emotion].ko : text, dataUrl: toDataUrl(r.png), say: text, usage: r.usage || undefined }] });
+    }
+
     if (action === 'tilt') {
       if (mode.demo) return send(res, 400, { error: '고개 갸웃은 실제 AI 모드에서만 돼요' });
       const basePng = pngFromDataUrl(body.baseImage);
@@ -200,7 +216,7 @@ module.exports = async function handler(req, res) {
       return send(res, 200, { mode, images: [{ id: 'partner', label: '짝꿍', dataUrl: toDataUrl(r.png), usage: r.usage || undefined }] });
     }
 
-    return send(res, 400, { error: 'action 은 base | revise | pose | tilt | partner 중 하나' });
+    return send(res, 400, { error: 'action 은 base | revise | pose | say | tilt | partner 중 하나' });
   } catch (err) {
     const status = err.status && err.status >= 400 && err.status < 600 ? (err.status >= 500 ? 502 : err.status) : 500;
     console.error('[generate]', err.message);

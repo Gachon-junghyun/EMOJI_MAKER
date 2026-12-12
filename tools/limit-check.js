@@ -41,7 +41,7 @@ async function main() {
       await until(`!document.querySelector(${JSON.stringify(box)}).closest('.screen').hidden && !!document.querySelector(${JSON.stringify(`${box} [data-id="${id}"]`)})`); await click(`${box} [data-id="${id}"]`); await sleep(350);
       if (box === '#optStyles') { await until(`!document.querySelector('#styleSkip').closest('.screen').hidden`); await click('#styleSkip'); await sleep(350); } // 3.5 그림체 자세히 → 건너뛰기
     }
-    await until(`!document.querySelector('#optAcc').closest('.screen').hidden`); await click('#optAcc [data-id="none"]');
+    await until(`!document.querySelector('#optAcc').closest('.screen').hidden`); await click('#optAcc [data-id="none"]'); await sleep(250); await click('#accNext'); // «없음»도 «다음»으로 넘어간다
     await until(`!document.querySelector('#refChoose').hidden && !document.querySelector('#refChoose').closest('.screen').hidden`);
     // 1) 같은 틱에 두 번 누르기
     await ev(`(()=>{const b=document.querySelector('#refChoose [data-ref="skip"]');b.click();b.click();return true})()`);
@@ -60,13 +60,13 @@ async function main() {
     await until(`!document.querySelector('#poses').closest('.screen').hidden && document.querySelectorAll('#poses .pose').length===3 && !document.querySelector('#app').classList.contains('is-busy')`);
     check((await ev('window.__posts.filter(a=>a==="pose").length')) === 1, `«표정 3개 만들기» 마우스 더블클릭 → pose 요청 ${await ev('window.__posts.filter(a=>a==="pose").length')}번`);
     // 3) 한도(4장) 다 쓴 뒤 «다시 뽑기» → 429
-    await click('#poses .pose > .btn.small');
-    await until(`document.querySelector('#poses .pose > .btn.small').textContent.includes('오늘은')`);
-    const st = await ev(`({btn:[...document.querySelectorAll('#poses .pose > .btn.small')].map(b=>b.textContent+'|'+b.getAttribute('aria-disabled')), toast:document.querySelector('#toast').hidden, posts:window.__posts.slice()})`);
+    await click('#poses .pose > .btn.again');
+    await until(`document.querySelector('#poses .pose > .btn.again').textContent.includes('오늘은')`);
+    const st = await ev(`({btn:[...document.querySelectorAll('#poses .pose > .btn.again')].map(b=>b.textContent+'|'+b.getAttribute('aria-disabled')), toast:document.querySelector('#toast').hidden, posts:window.__posts.slice()})`);
     check(st.btn.every((s) => s === '오늘은 여기까지 만들 수 있어요|true'), `«다시 뽑기» 버튼 3개 글: ${st.btn.join(' / ')}`);
     check(st.toast === true, `알림(toast) 안 뜸: ${st.toast}`);
     // 한도에 걸린 뒤 다시 눌러도 요청 안 보냄
-    await click('#poses .pose > .btn.small'); await sleep(400);
+    await click('#poses .pose > .btn.again'); await sleep(400);
     const n2 = await ev('window.__posts.length');
     check(n2 === st.posts.length, `한도 뒤 다시 눌러도 요청 수 그대로 (${st.posts.length} → ${n2})`);
     await ev(`(document.querySelector('#poses').scrollIntoView({ block: 'center' }), true)`); await sleep(150);
@@ -76,6 +76,12 @@ async function main() {
     // 뒤로 두 번(11 움직임 → 10 글자 → 9 표정) 가서 9단계 버튼도 같은 글인지
     await ev('history.back(), true');
     await until(`!document.querySelector('#capNo').closest('.screen').hidden`);
+    await sleep(300);
+    // 10단계 글자 카드의 «표정 다시 그리기»도 같은 글 (AI 1장씩 드는 버튼)
+    const rd = await ev(`[...document.querySelectorAll('#caps .redraw')].map(b=>b.textContent+'|'+b.getAttribute('aria-disabled'))`);
+    check(rd.length === 3 && rd.every((s) => s === '오늘은 여기까지 만들 수 있어요|true'), `10단계 «표정 다시 그리기» 3개 글: ${rd.join(' / ')}`);
+    await click('#caps .redraw'); await sleep(300);
+    check((await ev('window.__posts.length')) === n2, '한도 뒤 «표정 다시 그리기»를 눌러도 요청 안 보냄');
     await ev('history.back(), true');
     await until(`!document.querySelector('#btnPoses').closest('.screen').hidden`);
     check((await ev(`document.querySelector('#btnPoses').textContent`)) === '오늘은 여기까지 만들 수 있어요', `뒤로 간 9단계 버튼 글: ${await ev(`document.querySelector('#btnPoses').textContent`)}`);

@@ -104,6 +104,20 @@ export function captionLayout(ctx, W, H, text, st = {}) {
   const cy = clamp(Number(o.y) * H, up, H - down);
   return { px, cx, cy, x: cx / W, y: cy / H, w: halfW * 2, h: up + down, top: cy - up, bottom: cy + down, lw };
 }
+/**
+ * 글자를 피해 캐릭터 자리 잡기. 원래는 캐릭터를 늘 아래(발밑)에 두고 글자는 위쪽 띠에 두었는데, 사용자가 글자를 아래로 옮기면
+ * 굵은 흰 외곽선 글자가 캐릭터 팔·몸 가장자리를 덮어 «캐릭터가 잘려 보이는» 문제가 있었다 (docs/screens/custom-*-10d-caption-moved.png).
+ * 글자 가운데가 아래 절반이면 캐릭터를 위(top)에 붙이고, 어느 쪽이든 글자와 겹치지 않을 만큼 줄인다(최소 min — 더 줄이진 않고 겹치게 둔다).
+ * 글자가 기본 위치(위쪽 띠)면 예전과 같은 자리·크기.
+ * @param L captionLayout 결과 (픽셀) · o: { fit, foot, top, min, gap } 픽셀
+ * @returns {{ fit:number, below:boolean }} fit: 경계 상자를 맞출 크기 · below: 글자가 아래라 캐릭터를 위에 붙임
+ */
+export function capAvoid(L, H, o) {
+  if (!L) return { fit: o.fit, below: false };
+  const below = (L.top + L.bottom) / 2 >= H / 2;
+  const room = below ? L.top - o.gap - o.top : o.foot - L.bottom - o.gap;
+  return { fit: Math.max(o.min, Math.min(o.fit, room)), below };
+}
 /** 글자를 그린다 (흰 외곽선 + 고른 색). st: { x, y, size, color } — 없으면 위쪽 띠 가운데 남색. 그려진 글자 높이(px)를 돌려준다 */
 export function drawCaption(ctx, W, H, text, st = {}) {
   const t = cleanCaption(text);
@@ -141,6 +155,7 @@ export const MOTIONS = [
 
 const FIT = 270;      // 캐릭터 경계 상자를 이 크기 안에 맞춘다 (360 캔버스, 기울기·튀기·맥박 여유)
 const FOOT_Y = 340;   // 발밑 기준선 (motions.py: 아래 여백 20px)
+const TOP_Y = 30;     // 글자가 아래쪽일 때 캐릭터 머리 위치 (통통 22px · 두 장 번갈아 25px 튀어도 안 잘리게)
 const N = 16;         // 한 장 움직임 프레임 수 (≤24)
 
 /** 아래쪽 1/3 의 줄마다 가로 폭 평균과 가운데 (몸통 기준 맞추기용) */
@@ -180,6 +195,11 @@ export async function makeGif(srcs, opt) {
   ctx.imageSmoothingQuality = 'high';
   const frames = [];
   let capPx = 0;
+  // 그림마다 글자를 피한 자리 (composeStill 과 같은 규칙, 360 기준: 기본 236 안·발밑 340, 글자가 아래면 위 30px 에 — 통통 튀어도 안 잘리게)
+  const avoid = (k) => {
+    if (!caps[k]) return { fit, below: false };
+    return capAvoid(captionLayout(ctx, W, H, caps[k], capSt[k] || {}), H, { fit, foot: FOOT_Y, top: TOP_Y, min: 180, gap: 4 });
+  };
   const push = (k = 0) => {
     if (caps[k]) capPx = Math.max(capPx, drawCaption(ctx, W, H, caps[k], capSt[k]));
     if (opt.badge) drawAiBadge(ctx, W, H);
@@ -190,11 +210,12 @@ export async function makeGif(srcs, opt) {
     // 예전 방식: 두 그림을 같은 배율·같은 발 위치로 번갈아, 통통 튀고 살짝 기울인다
     const per = 8;
     const hopRoom = H * 0.07;
-    const target = withCap ? fit : (H - hopRoom) * 0.8;
-    const scale = Math.min(...boxes.map((b) => Math.min(target / b.w, target / b.h)));
-    const baseline = withCap ? FOOT_Y : H / 2 + (Math.max(...boxes.map((b) => b.h)) * scale) / 2 + hopRoom / 2;
+    const places = imgs.map((_, k) => avoid(k));
+    const scale = Math.min(...boxes.map((b, k) => { const t = withCap ? places[k].fit : (H - hopRoom) * 0.8; return Math.min(t / b.w, t / b.h); }));
+    const mid = H / 2 + (Math.max(...boxes.map((b) => b.h)) * scale) / 2 + hopRoom / 2;
     for (let k = 0; k < imgs.length; k++) {
       const img = imgs[k], b = boxes[k];
+      const baseline = !withCap ? mid : places[k].below ? TOP_Y + b.h * scale : FOOT_Y;
       for (let f = 0; f < per; f++) {
         const t = f / per;
         const hop = Math.sin(Math.PI * t);
@@ -238,8 +259,10 @@ export async function makeGif(srcs, opt) {
   } else {
     // 한 장 움직임: 경계 상자를 FIT 안에 맞추고 발밑 가운데를 (W/2, FOOT_Y) 에 둔다
     const img = imgs[0], b = boxes[0];
-    const s = Math.min(fit / b.w, fit / b.h);
+    const P = avoid(0);
+    const s = Math.min(P.fit / b.w, P.fit / b.h);
     const h = b.h * s;
+    const foot = P.below ? TOP_Y + h : FOOT_Y;
     const ease = (t) => Math.sin(t * 2 * Math.PI);
     const DEG = Math.PI / 180;
     for (let f = 0; f < N; f++) {
@@ -260,7 +283,7 @@ export async function makeGif(srcs, opt) {
       }
       ctx.clearRect(0, 0, W, H);
       ctx.save();
-      ctx.translate(W / 2 + dx, FOOT_Y + dy - pivotY);
+      ctx.translate(W / 2 + dx, foot + dy - pivotY);
       ctx.rotate(ang);
       ctx.scale(sx * s, sy * s);
       // 기준점(발밑 가운데 또는 몸 가운데)이 원점에 오도록
@@ -334,17 +357,21 @@ export function composeStill(ctx, img, box, { badge = false, caption = '', capSt
   ctx.clearRect(0, 0, W, H);
   ctx.imageSmoothingQuality = 'high';
   const cap = cleanCaption(caption);
-  let capPx = 0, capBox = null;
+  let capPx = 0, capBox = null, charBox = null;
   if (cap) {
     const b = box || alphaBBox(img);
-    const s = Math.min((W * 0.7) / b.w, (H * 0.7) / b.h);
-    ctx.drawImage(img, b.x, b.y, b.w, b.h, W / 2 - (b.w * s) / 2, H * 0.95 - b.h * s, b.w * s, b.h * s);
-    capPx = drawCaption(ctx, W, H, cap, capStyle || {});
     const L = captionLayout(ctx, W, H, cap, capStyle || {});
+    // 기본: 가로세로 70% 안, 발밑 95%. 글자가 아래쪽이면 위 5% 에 붙인다. 글자와 안 겹치게 줄이되 50% 까지만.
+    const P = capAvoid(L, H, { fit: W * 0.7, foot: H * 0.95, top: H * 0.05, min: W * 0.5, gap: H * 0.012 });
+    const s = Math.min(P.fit / b.w, P.fit / b.h);
+    const w = b.w * s, h = b.h * s, x = W / 2 - w / 2, y = P.below ? H * 0.05 : H * 0.95 - h;
+    ctx.drawImage(img, b.x, b.y, b.w, b.h, x, y, w, h);
+    capPx = drawCaption(ctx, W, H, cap, capStyle || {});
     capBox = [(L.cx - L.w / 2) / W, L.top / H, (L.cx + L.w / 2) / W, L.bottom / H]; // 글자 자리 (외곽선 포함, 비율)
+    charBox = [x / W, y / H, (x + w) / W, (y + h) / H]; // 캐릭터 자리 (경계 상자, 비율)
   } else ctx.drawImage(img, 0, 0, W, H);
   if (badge) drawAiBadge(ctx, W, H);
-  return { capPx, capBox };
+  return { capPx, capBox, charBox };
 }
 export async function renderStill(src, { badge = false, caption = '', capStyle = null } = {}) {
   const img = await loadImage(src);

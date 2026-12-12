@@ -100,6 +100,34 @@ export function recommendCaption(emotion, use) {
   return captionList(emotion, use)[0];
 }
 
+// ---------- 글자 → 감정 추정 (10단계 «이 말에 맞게 표정 다시 그리기») ----------
+// 작은 낱말 사전. 위에서부터 먼저 걸리는 것 하나 (짜증·싫음을 맨 앞에: «출근 싫어»·«안 좋아» 가 웃음으로 안 가게).
+//   emotion: 다시 그릴 때 쓸 표정 (lib/prompts.js EMOTIONS id) · fits: 이 글과 어울리는 표정들 (지금 표정이 여기 없으면 «안 맞음»)
+// 추천 글(CAPTIONS·CAPTION_MORE)은 모두 자기 표정과 맞게 나온다 (tools/mood-check.js 로 확인).
+export const MOODS = [
+  { id: 'annoyed', ko: '짜증', emotion: 'angry', fits: ['angry', 'sad'],
+    re: /싫|출근|월요일|짜증|킹받|빡|열받|화나|화남|흥|부글|아오|귀찮|야근|노노|안\s?돼|거절|그만|으으|곤란|극혐|ㅡㅡ|-_-/ },
+  { id: 'sleepy', ko: '졸림', emotion: 'sleepy', fits: ['sleepy'], re: /잘\s?자|잘게|주무|졸려|졸리|졸림|쿨쿨|하암|굿밤|굿나잇|피곤|퇴근|zz/i },
+  { id: 'ok', ko: '오케이', emotion: 'ok', fits: ['ok', 'joy', 'thanks'], re: /ㅇㅋ|오케이|\bok\b|콜|넵|네네|알겠|확인|접수|당연/i },
+  { id: 'thanks', ko: '고마움', emotion: 'thanks', fits: ['thanks', 'love', 'joy'], re: /고마|감사|ㄱㅅ|땡큐|thx|덕분|감동/i },
+  { id: 'sad', ko: '슬픔', emotion: 'sad', fits: ['sad'], re: /슬프|슬퍼|ㅠ|ㅜ|힝|울먹|울어|울고|엉엉|눈물|속상|시무룩|아쉽|흑|우울|안\s?좋|망했|망함/ },
+  { id: 'surprise', ko: '놀람', emotion: 'surprise', fits: ['surprise'], re: /헐|헉|대박|깜놀|놀람|놀랐|놀라|뭐야|어머|앗|진짜\?|정말\?|정말요|\?!|!\?/ },
+  { id: 'love', ko: '사랑', emotion: 'love', fits: ['love', 'joy', 'thanks'], re: /사랑|좋아해|하트|쪽|♥|♡|보고\s?싶|러브|뽀뽀/ },
+  { id: 'joy', ko: '웃음', emotion: 'joy', fits: ['joy', 'ok', 'love', 'thanks'], re: /좋아|좋다|좋았|신나|신난|ㅋㅋ|ㅎㅎ|야호|히히|기뻐|기쁘|행복|최고|짱|굿|웃|럭키|축하/ },
+];
+/** 글 → 감정 (모르면 null) */
+export function textMood(text) {
+  const t = cleanLine(text, 40);
+  if (!t) return null;
+  return MOODS.find((m) => m.re.test(t)) || null;
+}
+/** 이 글이 지금 표정(emotion id)과 안 맞는지. 모르는 글·모르는 표정은 «맞음»으로 본다(괜히 다시 그리자고 하지 않게) */
+export function moodMismatch(text, emotionId) {
+  const m = textMood(text);
+  if (!m) return null;
+  return m.fits.includes(emotionId) ? null : m;
+}
+
 // ---------- 사용자가 직접 적는 한 줄 (이미지 프롬프트로 들어간다) ----------
 export const USE_TEXT_MAX = 60;     // 쓰는 곳 «기타 — 직접 적기»
 export const STYLE_EXTRA_MAX = 80;  // 그림체 «선이나 느낌을 더 적어 볼까요?»

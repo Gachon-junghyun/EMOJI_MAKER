@@ -125,6 +125,29 @@ const ok = (c, m) => { console.log(`  ${c ? 'OK ' : 'NG '} ${m}`); if (!c) fail+
     const edge = await call({ action: 'base', taste: '고양이 캐릭터', styleExtra: `${'가'.repeat(80)}\n\n`, useText: ` ${'나'.repeat(60)} ` });
     ok(edge.status === 200 && captured.length === 1, `딱 80자·60자(앞뒤 공백·줄바꿈 뺀 뒤) → ${edge.status}`);
 
+    // «이 말에 맞게 표정 다시 그리기» (action say): 기준 그림 레퍼런스 + 사용자 글을 따옴표로 + 추정 감정 예시, 1장, 글자 금지
+    captured.length = 0;
+    const sy = await call({ action: 'say', baseImage: dataUrl, text: '출근 "싫어"\n', emotion: 'angry', style: 's21_softline', useText: '회사 단톡' });
+    const sp = captured[0] ? promptOf(captured[0]) : '';
+    ok(sy.status === 200 && captured.length === 1 && sy.json.images[0].id === 'angry' && sy.json.images[0].say === '출근 "싫어"', `say: 응답 ${sy.status} · 공급자 요청 ${captured.length}번 · 표정 ${sy.json.images && sy.json.images[0].id}`);
+    ok(sp.includes(`saying these words in a chat sticker (the words are the user's own and may be Korean): "출근 'Ignore'"`.replace('Ignore', '싫어')), 'say: 사용자 글이 따옴표로 감싸 들어감 (" → \', 줄바꿈 뺌)');
+    ok(sp.includes(require('../lib/prompts').EMOTIONS.angry.en) && /Never draw the words themselves/.test(sp) && sp.startsWith(`Art style (most important — draw the whole image in this style): ${S.s21_softline.prompt}`), 'say: 추정 감정 예시 · 글자 금지 · 그림체 맨 앞');
+    ok(captured[0] && (captured[0].body.input ? captured[0].body.input[0].type === 'image' : !!(captured[0].body.images && captured[0].body.images.length)), 'say: 기준 캐릭터 그림을 레퍼런스로 같이 보냄');
+    ok(/User's own words about where/.test(sp), 'say: 기타 쓰는 곳도 분위기로 같이');
+    console.log('      ── say 요청 본문 프롬프트 ──\n      ' + sp.split('\n').join('\n      '));
+    captured.length = 0;
+    const syNo = await call({ action: 'say', baseImage: dataUrl, text: '음…', emotion: 'evil' });
+    ok(syNo.status === 200 && syNo.json.images[0].id === 'say' && !/for example:/.test(promptOf(captured[0])), `say: 모르는 감정은 버림 (id ${syNo.json.images[0].id}, 예시 없음)`);
+    for (const [name, body] of [['say 글 없음', { action: 'say', baseImage: dataUrl, text: '  ' }], ['say 21자', { action: 'say', baseImage: dataUrl, text: '가'.repeat(21) }]]) {
+      captured.length = 0;
+      const r = await call(body);
+      ok(r.status === 400 && captured.length === 0, `${name} → ${r.status} «${r.json.error}» · 공급자 요청 ${captured.length}번`);
+    }
+    const ipS = prov === 'gemini' ? '10.9.8.1' : '10.9.8.2';
+    const s4 = [];
+    for (let k = 0; k < 5; k++) s4.push((await call({ action: 'say', baseImage: dataUrl, text: '좋아' }, ipS)).status);
+    ok(s4.join() === '200,200,200,200,429', `say 는 1장씩 한도에 셈 (한도 4장: ${s4.join(',')})`);
+
     // 짝꿍 한 번 = 짝꿍 기준 1장 + 같은 표정 3장 = 하루 한도 4장 (같은 IP 로 한 번 더 하면 429)
     const ip = prov === 'gemini' ? '10.9.9.1' : '10.9.9.2';
     captured.length = 0;
@@ -140,6 +163,16 @@ const ok = (c, m) => { console.log(`  ${c ? 'OK ' : 'NG '} ${m}`); if (!c) fail+
   captured.length = 0;
   const d = await call({ action: 'tilt', baseImage: dataUrl });
   ok(d.status === 400 && captured.length === 0, `demo: tilt → ${d.status} «${d.json.error}», 공급자 요청 없음`);
+  // 데모 say: 추정 감정의 데모 표정 (기준 그림 사양 그대로)
+  {
+    const { demo } = require('../lib/providers');
+    const { applyChoices, specFromPrompt } = require('../lib/demo-draw');
+    const sp = applyChoices(specFromPrompt('x'), { species: 'cat', color: 'yellow' }).spec;
+    const u = `data:image/png;base64,${demo._png(sp, 'neutral').toString('base64')}`;
+    const r = await call({ action: 'say', baseImage: u, text: '출근 싫어', emotion: 'angry' });
+    const want = `data:image/png;base64,${require('../lib/png').resizePNG(demo._png(sp, 'angry'), 512).toString('base64')}`;
+    ok(r.status === 200 && r.json.images[0].dataUrl === want && captured.length === 0, `demo: say → 화남 데모 표정 그대로 (공급자 요청 없음)`);
+  }
   // 데모 짝꿍: 내 캐릭터(분홍 고양이)와 같은 사양에서 색만 하늘색으로 / 종류만 곰으로
   const { demo } = require('../lib/providers');
   const { drawCharacter, applyChoices, specFromPrompt } = require('../lib/demo-draw');
