@@ -1,4 +1,4 @@
-/* 골라티콘 — 설문형 단계 화면. 폰(390px) 우선.
+/* 나만의 이모티콘 — 설문형 단계 화면. 폰(390px) 우선.
    규칙: 화면을 나누는 상자 없음 · 설명/비고 글 없음(그림이 말하게) · 색은 남색 한 계열의 명도·채도만 · 빨강은 동의 경고 한 곳만
    글씨: 제목·질문 = Jua(둥근 손글씨풍), 본문·버튼 = Pretendard 500/700. 크기 4단계 30 / 20 / 16 / 14 px. */
 @font-face { font-family: "Jua"; src: url("fonts/jua-400.woff2") format("woff2"); font-weight: 400; font-style: normal; font-display: swap; }

@@ -1,4 +1,4 @@
-// 골라티콘 — 설문형 단계 화면. 한 화면에 질문 하나, 고르면 다음으로.
+// 나만의 이모티콘 — 설문형 단계 화면. 한 화면에 질문 하나, 고르면 다음으로.
 //   0 시작·동의 → 1 종류 → 2 색 → 3 성격 → 4 쓰는 곳 → 5 꾸미기 → 6 그림(선택)
 //   → 7 캐릭터 시안(고치기) → 8 표정 3개 고르기 → 9 표정 결과·GIF → 10 완성·내려받기
 // 서버(/api/generate)·공급자·GIF·그림판 기능은 그대로 쓰고 화면 흐름만 여기서 맡는다.
@@ -471,11 +471,11 @@ async function renderFinal() {
     a.innerHTML = `<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M12 4v11m0 0l-4.5-4.5M12 15l4.5-4.5M5 19.5h14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg><span>${esc(text)}</span>`;
     box.appendChild(a);
   };
-  if (S.gif) dl(url(S.gif.blob), '골라티콘_움직이는_AI생성.gif', '움직이는 이모티콘 저장', true);
+  if (S.gif) dl(url(S.gif.blob), '나만의_이모티콘_움직이는_AI생성.gif', '움직이는 이모티콘 저장', true);
   for (const [n, p] of ok.entries()) {
     const blob = await labeledPng(p.dataUrl, badge);
     if (run !== renderFinal.run) return;
-    dl(url(blob), `골라티콘_${n + 1}_${p.label}_AI생성.png`, `${p.label} PNG 저장`, !S.gif && n === 0);
+    dl(url(blob), `나만의_이모티콘_${n + 1}_${p.label}_AI생성.png`, `${p.label} PNG 저장`, !S.gif && n === 0);
     saveForCheck(`pose_${n + 1}_${p.id}.png`, blob);
   }
 }

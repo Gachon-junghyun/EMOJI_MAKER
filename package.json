@@ -2,7 +2,7 @@
   "name": "text-to-emoticon",
   "version": "0.1.0",
   "private": true,
-  "description": "골라티콘: 질문에 골라 답하면 나만의 이모티콘 캐릭터·표정 3종·움직이는 GIF (해커톤 예선 데모)",
+  "description": "나만의 이모티콘: 질문에 골라 답하면 나만의 이모티콘 캐릭터·표정 3종·움직이는 GIF (해커톤 예선 데모)",
   "scripts": {
     "start": "node server.js",
     "check": "node tools/check-assets.js out",

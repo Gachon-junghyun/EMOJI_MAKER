@@ -6,6 +6,7 @@
 // 로컬은 server.js 가, 배포 시에는 Vercel 같은 곳이 이 파일을 (req, res) 함수로 그대로 부른다.
 'use strict';
 const { getProvider } = require('../lib/providers');
+const { resizePNG } = require('../lib/png');
 const { EMOTIONS } = require('../lib/prompts');
 const { SPECIES, ACCESSORIES, COLORS } = require('../lib/demo-draw');
 
@@ -92,7 +93,9 @@ function cleanChoices(c) {
     accessories: Array.isArray(c.accessories) ? c.accessories.filter((a) => ACCESSORIES.includes(a)).slice(0, 4) : undefined,
   };
 }
-const toDataUrl = (png) => `data:image/png;base64,${png.toString('base64')}`;
+// 결과 그림은 512×512 로 줄여 돌려준다 (실제 AI 1024px PNG 가 장당 1.4~1.7MB 라 폰에서 느림). 투명·tEXt 유지.
+const OUT_SIZE = 512;
+const toDataUrl = (png) => `data:image/png;base64,${resizePNG(png, OUT_SIZE).toString('base64')}`;
 const clean = (s, max) => String(s || '').replace(/[\u0000-\u001f]/g, ' ').trim().slice(0, max);
 
 module.exports = async function handler(req, res) {
